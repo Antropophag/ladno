@@ -79,7 +79,8 @@ import {
 } from "./lib/api";
 import { Performer, Reactions, ThanksFeed, ThanksPreview, ProgressPanel } from "./features/Activity";
 import Contribution from "./features/Contribution";
-import { periodBounds } from "./features/periods";
+import { periodBounds, shiftDay } from "./features/periods";
+import { openTodayTasks, todayTaskWindow, type AgendaItem } from "./features/todayTasks";
 import StarterPicker from "./features/StarterPicker";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import AllocationPicker, {
@@ -606,9 +607,10 @@ function Today({ me }: { me: Me }) {
     queryKey: qk.events,
     queryFn: () => api<List<EventItem>>("/events?limit=6"),
   });
+  const range = todayTaskWindow();
   const agenda = useQuery({
-    queryKey: ["agenda", today()],
-    queryFn: () => api<List<AgendaItem>>(`/agenda?from=${today()}&to=${nextDate(today())}`),
+    queryKey: ["agenda", range.from, range.to],
+    queryFn: () => api<List<AgendaItem>>(`/agenda?from=${range.from}&to=${range.to}`),
   });
   const planned = useQuery({ queryKey: ["tasks", "today"], queryFn: () => allPages<Task>("/tasks") });
   const inv = useInvalidate(qk.events, qk.tasks, ["agenda"], ["report"]);
@@ -654,8 +656,7 @@ function Today({ me }: { me: Me }) {
         ((b as Preset & { favorite_position?: number }).favorite_position ?? 0),
     )
     .slice(0, 4);
-  const tasks = (planned.data?.items || []).filter(t => t.status === "open" && t.due_date === today());
-  const recurring = (agenda.data?.items || []).filter(t => t.status === "open");
+  const tasks = openTodayTasks(planned.data?.items ?? [], agenda.data?.items ?? [], range);
   return (
     <>
       <PageHead
@@ -779,17 +780,18 @@ function Today({ me }: { me: Me }) {
           <Section
             title="На сегодня"
             link={
-              <NavLink to="/tasks">
-                Все дела{tasks.length + recurring.length ? ` · ${tasks.length + recurring.length}` : ""}
+              <NavLink to="/tasks?period=today">
+                Все дела{tasks.length ? ` · ${tasks.length}` : ""}
               </NavLink>
             }
           >
-            {tasks.length + recurring.length ? (
+            {tasks.length ? (
               <div className="paper list">
-                {tasks.slice(0, 3).map((t) => (
+                {tasks.slice(0, 3).map((t) => "id" in t ? (
                   <TaskRow key={t.id} task={t} me={me} />
+                ) : (
+                  <AgendaRow key={`${t.preset.id}-${t.due_date}`} item={t} me={me} />
                 ))}
-                {recurring.slice(0, Math.max(0, 3 - tasks.length)).map(t => <AgendaRow key={`${t.preset.id}-${t.due_date}`} item={t} me={me} />)}
               </div>
             ) : (
               <Empty
@@ -1239,14 +1241,6 @@ function taskMatches(task: Task, filter: string) {
   }
   return true;
 }
-type AgendaItem = {
-  preset: Preset;
-  due_date: string;
-  status: "open" | "done" | "skipped";
-  completion_event_id?: number | null;
-  completion?: EventItem | null;
-  version: number;
-};
 function Tasks({ me }: { me: Me }) {
   const nav = useNavigate();
   const params = new URLSearchParams(useLocation().search);
@@ -1256,12 +1250,9 @@ function Tasks({ me }: { me: Me }) {
   const [search, setSearch] = useState("");
   const [taskFilter, setTaskFilter] = useState("open");
   const [presetFilter, setPresetFilter] = useState("active");
-  const [agendaFrom, setAgendaFrom] = useState(today()),
-    [agendaTo, setAgendaTo] = useState(() => {
-      let d = today();
-      for (let i = 0; i < 7; i++) d = nextDate(d);
-      return d;
-    });
+  const previewRange = params.get("period") === "today" ? todayTaskWindow() : null;
+  const [agendaFrom, setAgendaFrom] = useState(previewRange?.from ?? today()),
+    [agendaTo, setAgendaTo] = useState(() => previewRange?.to ?? shiftDay(today(), 7));
   const tasks = useQuery({
     queryKey: qk.tasks,
     queryFn: () => allPages<Task>("/tasks"),
