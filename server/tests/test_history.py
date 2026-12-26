@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 from uuid import uuid4
 from test_api_security import clients, pair, preset, event, ok
+from app.main import local_today
 from app.models import Schedule
 from app.services import due
 
@@ -26,6 +27,24 @@ def agree(a, b, p, value, scope="future_and_selected", ids=None, revision=None):
             json={"expected_version": x["version"]},
         )
     )
+
+
+def test_inline_preset_replay_uses_original_request(clients):
+    a, _, _, _ = pair(clients)
+    body = {
+        "preset": {
+            "category_id": ok(a.get("/api/categories"))["items"][0]["id"],
+            "title": "Помыть окно",
+            "unit": "окно",
+        },
+        "idempotency_key": str(uuid4()),
+    }
+    first = ok(a.post("/api/events", json=body))
+    assert ok(a.post("/api/events", json=body))["id"] == first["id"]
+    changed = {**body, "preset": {**body["preset"], "title": "Помыть пол"}}
+    assert a.post("/api/events", json=changed).status_code == 409
+    assert ok(a.get("/api/events"))["total"] == 1
+    assert ok(a.get("/api/presets?saved_only=false"))["total"] == 1
 
 
 def test_t06_idempotency_and_weight_snapshots(clients):
@@ -228,6 +247,45 @@ def test_t09_month_end_and_empty_report(clients):
     )
     assert due(s, date(2027, 2, 28))
     assert not due(s, date(2027, 2, 27))
+
+
+def test_skipped_occurrence_blocks_linked_completions_not_standalone(clients):
+    a, b, _, _ = pair(clients)
+    today = local_today()
+    p = preset(a, schedule={"type": "weekdays", "weekdays": [today.weekday()]})
+    path = f"/api/agenda/{p['id']}/{today}"
+    skipped = ok(b.post(f"{path}/skip", json={"expected_version": 1}))
+    for version in (1, skipped["version"], None):
+        body = {"idempotency_key": str(uuid4())}
+        if version is not None:
+            body["expected_version"] = version
+        assert a.post(f"{path}/complete", json=body).status_code == 409
+    assert event(a, p, intent="quick").status_code == 409
+    assert event(a, p, occurrence_date=str(today)).status_code == 409
+    assert ok(a.get("/api/events"))["total"] == 0
+    assert ok(event(a, p))["id"] != ok(event(a, p))["id"]
+    agenda = ok(a.get(f"/api/agenda?from={today}&to={today + timedelta(days=1)}"))
+    assert agenda["items"][0]["status"] == "skipped"
+
+
+def test_agenda_complete_checks_virtual_and_reopened_versions(clients):
+    a, b, _, _ = pair(clients)
+    today = local_today()
+    p = preset(a, schedule={"type": "weekdays", "weekdays": [today.weekday()]})
+    path = f"/api/agenda/{p['id']}/{today}"
+    body = {"idempotency_key": str(uuid4()), "expected_version": 2}
+    conflict = a.post(f"{path}/complete", json=body)
+    assert conflict.status_code == 409
+    assert conflict.json()["current_version"] == 1
+    skipped = ok(b.post(f"{path}/skip", json={"expected_version": 1}))
+    opened = ok(b.post(f"{path}/reopen", json={"expected_version": skipped["version"]}))
+    conflict = a.post(f"{path}/complete", json=body)
+    assert conflict.status_code == 409
+    assert conflict.json()["current_version"] == opened["version"]
+    body["expected_version"] = opened["version"]
+    first = ok(a.post(f"{path}/complete", json=body))
+    assert ok(a.post(f"{path}/complete", json=body))["id"] == first["id"]
+    assert ok(a.get("/api/events"))["total"] == 1
 
 
 def test_t11_repeated_cancel_does_not_reopen_new_completion(clients):

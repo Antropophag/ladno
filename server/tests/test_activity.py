@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from types import SimpleNamespace
+from uuid import uuid4
 from app.activity import progress
 from test_api_security import clients, pair, preset, event, ok
 
@@ -55,7 +56,7 @@ def test_actual_performer_and_completed_task(clients):
     a, b, aid, bid = pair(clients)
     p = preset(a, default_allocations=[{'user_id': bid, 'share_bps': 10000}])
     task = ok(a.post('/api/tasks', json={'preset_id': p['id'], 'assignee': aid}))
-    e = ok(a.post(f"/api/tasks/{task['id']}/complete", json={'expected_version': task['version'], 'use_defaults': True, 'intent': 'quick', 'idempotency_key': 'dc71ad7e-337c-4e47-b90f-cdf03d5e1b2c'}))
+    e = ok(a.post(f"/api/tasks/{task['id']}/complete", json={'expected_version': task['version'], 'use_defaults': True, 'intent': 'quick', 'idempotency_key': str(uuid4())}))
     result = ok(a.get('/api/tasks'))['items'][0]
     assert result['completion']['allocations'] == {str(bid): 10000}
     assert ok(a.get('/api/activity/progress'))['total'] == 0

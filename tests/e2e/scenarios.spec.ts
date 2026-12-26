@@ -95,24 +95,37 @@ test.describe.serial('два независимых пользователя', (
   });
 
   test('A — повтор по расписанию не создаёт дубль, отдельная отметка создаёт', async () => {
-    const weekday = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(new Date());
+    const date = new Date(`${today}T12:00:00Z`);
+    const weekday = (date.getUTCDay() + 6) % 7;
+    date.setUTCDate(date.getUTCDate() + 1);
+    const tomorrow = date.toISOString().slice(0, 10);
     const preset = await api<any>(contextA, '/presets', { method: 'POST', data: {
       title: 'Полить все домашние растения', unit: 'Один полив', category_id: categories[0].id,
       mode: 'base', default_allocations: [{ user_id: users[0].id, share_bps: 10000 }],
-      schedule: { type: 'weekdays', weekdays: [weekday], start_date: new Date().toISOString().slice(0, 10) },
+      schedule: { type: 'weekdays', weekdays: [weekday], start_date: today },
     } });
     await api(contextA, `/presets/${preset.id}/favorite`, { method: 'PUT', data: { favorite: true, position: 1 } });
+    const agenda = await api<{ items: { preset: { id: number }; version: number }[] }>(contextB, `/agenda?from=${today}&to=${tomorrow}`);
+    const occurrence = agenda.items.find(item => item.preset.id === preset.id);
+    expect(occurrence).toBeDefined();
     await pageA.goto('/today');
     await pageA.getByRole('button', { name: `Отметить: ${preset.title}` }).click();
     await expect.poll(async () => (await api<any>(contextA, '/events')).total).toBe(1);
-    const body = { expected_preset_version: preset.version, use_defaults: true, intent: 'quick', idempotency_key: randomUUID() };
-    const duplicate = await contextB.request.post(`/api/agenda/${preset.id}/${new Date().toISOString().slice(0, 10)}/complete`, {
+    const body = { expected_version: occurrence!.version, expected_preset_version: preset.version, use_defaults: true, intent: 'quick', idempotency_key: randomUUID() };
+    const duplicate = await contextB.request.post(`/api/agenda/${preset.id}/${today}/complete`, {
       data: body, headers: { Origin: 'http://127.0.0.1:4173', 'X-CSRF-Token': (await api<any>(contextB, '/auth/me')).csrf_token },
     });
     expect([200, 409]).toContain(duplicate.status());
     expect((await api<any>(contextA, '/events')).total).toBe(1);
-    await api(contextA, '/events', { method: 'POST', data: { preset_id: preset.id, expected_preset_version: (await api<any>(contextA, `/presets/${preset.id}`)).version, use_defaults: true, intent: 'standalone', idempotency_key: randomUUID() } });
-    expect((await api<any>(contextA, '/events')).total).toBe(2);
+    await pageA.getByRole('button', { name: 'Отметить ещё раз', exact: true }).click();
+    await expect.poll(() => api(contextA, `/events?preset_id=${preset.id}`)).toMatchObject({
+      total: 2,
+      items: expect.arrayContaining([
+        expect.objectContaining({ occurrence_date: today }),
+        expect.objectContaining({ occurrence_date: null }),
+      ]),
+    });
   });
 
   test('B — поздние личная оценка и согласованный backfill', async () => {

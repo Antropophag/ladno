@@ -634,7 +634,7 @@ def preset_get(id: int, u=Depends(current), db: DB = Depends(db_session)):
 
 @app.get("/api/presets/{id}/history")
 def preset_history(id: int, u=Depends(current), db: DB = Depends(db_session)):
-    p = preset_owned(db, id, u)
+    preset_owned(db, id, u)
     return {
         "definitions": [
             obj(x)
@@ -1076,12 +1076,22 @@ def proposal_decide(
     return obj(x)
 
 
+def _check_occurrence_completion(
+    occurrence: Occurrence | None, expected_version: int | None = None
+):
+    version = occurrence.version if occurrence else 1
+    if expected_version is not None and version != expected_version:
+        err(409, "version_conflict", "Повтор уже изменён", current_version=version)
+    if occurrence and occurrence.status == "skipped":
+        err(409, "occurrence_skipped", "Сначала верните пропущенный повтор")
+
+
 def create_event(db, u, b, p=None, task=None, occurrence=None):
     p = p or preset_owned(db, int(b["preset_id"]), u)
     key = str(b.get("idempotency_key", ""))
     try:
         UUID(key)
-    except:
+    except ValueError:
         err(422, "invalid_idempotency_key", "Нужен UUID")
     h = body_hash(b)
     old = db.scalar(
@@ -1249,7 +1259,6 @@ def event_create(b: S.EventCreate, u=Depends(csrf), db: DB = Depends(db_session)
         if b.get("preset_id")
         else create_preset_row(db, u, b["preset"], False)
     )
-    b["preset_id"] = p.id
     occ = None
     task = None
     if b.get("intent") == "quick" and b.get("task_id"):
@@ -1284,6 +1293,7 @@ def event_create(b: S.EventCreate, u=Depends(csrf), db: DB = Depends(db_session)
                 "Повтор уже выполнен",
                 event_id=occ.completion_event_id,
             )
+        _check_occurrence_completion(occ)
         if not occ:
             occ = Occurrence(preset_id=p.id, due_date=od, status="open")
             db.add(occ)
@@ -1311,6 +1321,7 @@ def event_create(b: S.EventCreate, u=Depends(csrf), db: DB = Depends(db_session)
                     "Сегодня уже отмечено",
                     event_id=occ.completion_event_id,
                 )
+            _check_occurrence_completion(occ)
             if not occ:
                 occ = Occurrence(preset_id=p.id, due_date=today, status="open")
                 db.add(occ)
@@ -1688,6 +1699,7 @@ def agenda_complete(
     )
     if o and o.status == "done":
         return obj(db.get(Event, o.completion_event_id))
+    _check_occurrence_completion(o, b.get("expected_version"))
     if not o:
         o = Occurrence(preset_id=p.id, due_date=due_date, status="open")
         db.add(o)

@@ -12,6 +12,9 @@
 **/.pytest_cache/
 **/node_modules/
 web/dist/
+web/coverage/
+server/.coverage
+/.ruff_cache/
 test-results/
 playwright-report/
 .DS_Store

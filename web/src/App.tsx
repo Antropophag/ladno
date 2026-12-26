@@ -25,7 +25,7 @@ import {
   TextInput,
   Textarea,
 } from "@mantine/core";
-import { useDisclosure, useNetwork } from "@mantine/hooks";
+import { useDisclosure } from "@mantine/hooks";
 import {
   QueryClient,
   useMutation,
@@ -34,7 +34,6 @@ import {
 } from "@tanstack/react-query";
 import {
   Archive,
-  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -43,9 +42,7 @@ import {
   Download,
   Heart,
   Home,
-  Info,
   MoreHorizontal,
-  PackageCheck,
   Pencil,
   Plus,
   ReceiptRussianRuble,
@@ -70,7 +67,6 @@ import {
   setCsrf,
   today,
   uuid,
-  type Allocation,
   type Category,
   type EventItem,
   type List,
@@ -83,6 +79,7 @@ import {
 } from "./lib/api";
 import { Performer, Reactions, ThanksFeed, ThanksPreview, ProgressPanel } from "./features/Activity";
 import Contribution from "./features/Contribution";
+import { periodBounds } from "./features/periods";
 import StarterPicker from "./features/StarterPicker";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import AllocationPicker, {
@@ -323,7 +320,6 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
   );
 }
 function Setup() {
-  const nav = useNavigate();
   const [form, setForm] = useState({
     bootstrap_token: "",
     household_name: "",
@@ -597,7 +593,7 @@ function allocationLabel(p: Preset, me: Me) {
 }
 function Today({ me }: { me: Me }) {
   const nav = useNavigate();
-  const quickKeys = useRef(new Map<number, string>());
+  const quickKeys = useRef(new Map<string, string>());
   const [lastQuick, setLastQuick] = useState<{
     event: EventItem;
     preset: Preset;
@@ -617,23 +613,24 @@ function Today({ me }: { me: Me }) {
   const planned = useQuery({ queryKey: ["tasks", "today"], queryFn: () => allPages<Task>("/tasks") });
   const inv = useInvalidate(qk.events, qk.tasks, ["agenda"], ["report"]);
   const quick = useMutation({
-    mutationFn: (p: Preset) => {
-      const idempotencyKey = quickKeys.current.get(p.id) || uuid();
-      quickKeys.current.set(p.id, idempotencyKey);
+    mutationFn: ({ preset, intent }: { preset: Preset; intent: "quick" | "standalone" }) => {
+      const key = `${preset.id}:${intent}`;
+      const idempotencyKey = quickKeys.current.get(key) || uuid();
+      quickKeys.current.set(key, idempotencyKey);
       return api<EventItem>(`/events`, {
         method: "POST",
         body: json({
-          preset_id: p.id,
-          expected_preset_version: p.version,
+          preset_id: preset.id,
+          expected_preset_version: preset.version,
           use_defaults: true,
-          intent: "quick",
+          intent,
           idempotency_key: idempotencyKey,
         }),
       });
     },
-    onSuccess: (event, p) => {
-      quickKeys.current.delete(p.id);
-      setLastQuick({ event, preset: p });
+    onSuccess: (event, { preset, intent }) => {
+      quickKeys.current.delete(`${preset.id}:${intent}`);
+      setLastQuick({ event, preset });
       inv();
     },
   });
@@ -686,7 +683,8 @@ function Today({ me }: { me: Me }) {
               <Button
                 size="compact-xs"
                 variant="subtle"
-                onClick={() => quick.mutate(lastQuick.preset)}
+                disabled={quick.isPending}
+                onClick={() => quick.mutate({ preset: lastQuick.preset, intent: "standalone" })}
               >
                 Отметить ещё раз
               </Button>
@@ -718,7 +716,7 @@ function Today({ me }: { me: Me }) {
                     <button
                       className="quickMain"
                       disabled={quick.isPending}
-                      onClick={() => quick.mutate(p)}
+                      onClick={() => quick.mutate({ preset: p, intent: "quick" })}
                       aria-label={`Отметить: ${p.title}`}
                     >
                       <div className="quickTitle">{p.title}</div>
@@ -820,16 +818,16 @@ function Today({ me }: { me: Me }) {
               />
             )}
           </Section>
-          <MonthSummary me={me} />
+          <MonthSummary />
         </div>
       </div>
     </>
   );
 }
-function MonthSummary({ me }: { me: Me }) {
-  const { from, to } = periodBounds(0);
+function MonthSummary() {
+  const { from, to } = periodBounds("month", today(), 0, "", "");
   const q = useQuery({
-    queryKey: ["report", "month"],
+    queryKey: ["report", "month", from, to],
     queryFn: () =>
       api<Report>(`/reports/contribution?from=${from}&to=${to}&view=agreed`),
   });
@@ -1004,6 +1002,7 @@ function AgendaRow({ item, me }: { item: AgendaItem; me: Me }) {
         body: json(
           action === "complete"
             ? {
+                expected_version: item.version,
                 expected_preset_version: item.preset.version,
                 use_defaults: true,
                 intent: "quick",
@@ -1246,7 +1245,7 @@ type AgendaItem = {
   status: "open" | "done" | "skipped";
   completion_event_id?: number | null;
   completion?: EventItem | null;
-  version?: number;
+  version: number;
 };
 function Tasks({ me }: { me: Me }) {
   const nav = useNavigate();
@@ -1365,7 +1364,6 @@ function Tasks({ me }: { me: Me }) {
             opened={taskOpen}
             close={taskCtl.close}
             presets={presets.data?.items || []}
-            me={me}
           />
         </>
       ) : (
@@ -1455,12 +1453,10 @@ function TaskCreate({
   opened,
   close,
   presets,
-  me,
 }: {
   opened: boolean;
   close: () => void;
   presets: Preset[];
-  me: Me;
 }) {
   const [preset, setPreset] = useState<string | null>(null),
     [date, setDate] = useState(""),
@@ -2340,26 +2336,11 @@ function ShoppingCreate({
   );
 }
 
-function periodBounds(offset: number) {
-  const d = new Date();
-  d.setMonth(d.getMonth() + offset);
-  const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
-  const e = new Date(d.getFullYear(), d.getMonth() + 1, 1);
-  const to = `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, "0")}-01`;
-  return {
-    from,
-    to,
-    label: new Intl.DateTimeFormat("ru-RU", {
-      month: "long",
-      year: "numeric",
-    }).format(d),
-  };
-}
 function LegacyContribution({ me }: { me: Me }) {
   const [offset, setOffset] = useState(0),
     [view, setView] = useState<"agreed" | "mine" | "partner">("agreed"),
     [category, setCategory] = useState<string | null>(null);
-  const p = periodBounds(offset);
+  const p = periodBounds("month", today(), offset, "", "");
   const categories = useQuery({
     queryKey: qk.categories,
     queryFn: () => allPages<Category>("/categories"),
@@ -2399,7 +2380,11 @@ function LegacyContribution({ me }: { me: Me }) {
             <ChevronLeft />
           </ActionIcon>
           <div className="rowTitle" style={{ textTransform: "capitalize" }}>
-            {p.label}
+            {new Intl.DateTimeFormat("ru-RU", {
+              month: "long",
+              year: "numeric",
+              timeZone: "Europe/Moscow",
+            }).format(new Date(p.from))}
           </div>
           <ActionIcon
             variant="subtle"

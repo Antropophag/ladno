@@ -42,7 +42,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: bc4d665188624a4fd6b9a83b6580f5bece6df1edde2a65c6b397d96ea224d17c
+          graph-digest: e3670d83431ad353bae94bd5079681b828ba1f427e62da9062f36ecd6504d1d5
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -55,6 +55,230 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Enforce Validate generated workflows result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+  static:
+    name: Ruff, ESLint and TypeScript
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: 'uvx ruff==0.17.8 check --select E9,F63,F7,F82,F401,F841,E722 server/app
+
+          cd web
+
+          npm ci
+
+          npm run lint
+
+          npm run typecheck
+
+          '
+        name: Run Ruff, ESLint and TypeScript
+        id: quality-command
+        continue-on-error: true
+      - name: Collect Ruff, ESLint and TypeScript result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@d604116778ac4ba3e5cd54faabc314e56c94c2bc
+        with:
+          operation: collect
+          node-id: static
+          title: Ruff, ESLint and TypeScript
+          adapter: exit-code
+          report-path: ''
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: e3670d83431ad353bae94bd5079681b828ba1f427e62da9062f36ecd6504d1d5
+          approval-findings: 'true'
+          approval-files: 'false'
+          approval-node: 'false'
+      - name: Upload Ruff, ESLint and TypeScript result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-static-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/static.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce Ruff, ESLint and TypeScript result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+  dependencies:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: 'npm audit --audit-level=high
+
+          npm audit --prefix web --audit-level=high
+
+          uv export --directory server --locked --no-dev --no-emit-project --no-hashes > "$RUNNER_TEMP/requirements.txt"
+
+          uvx pip-audit==2.10.1 --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
+
+          '
+        name: Run Dependency audit
+        id: quality-command
+        continue-on-error: true
+      - name: Collect Dependency audit result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@d604116778ac4ba3e5cd54faabc314e56c94c2bc
+        with:
+          operation: collect
+          node-id: dependencies
+          title: Dependency audit
+          adapter: exit-code
+          report-path: ''
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: e3670d83431ad353bae94bd5079681b828ba1f427e62da9062f36ecd6504d1d5
+          approval-findings: 'true'
+          approval-files: 'false'
+          approval-node: 'false'
+      - name: Upload Dependency audit result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-dependencies-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/dependencies.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce Dependency audit result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+  secrets:
+    name: Gitleaks
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: 'mkdir "$RUNNER_TEMP/source"
+
+          git archive HEAD | tar -xf - -C "$RUNNER_TEMP/source"
+
+          docker run --rm -v "$RUNNER_TEMP/source:/src:ro" zricethezav/gitleaks@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 dir /src --redact
+
+          '
+        name: Run Gitleaks
+        id: quality-command
+        continue-on-error: true
+      - name: Collect Gitleaks result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@d604116778ac4ba3e5cd54faabc314e56c94c2bc
+        with:
+          operation: collect
+          node-id: secrets
+          title: Gitleaks
+          adapter: exit-code
+          report-path: ''
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: e3670d83431ad353bae94bd5079681b828ba1f427e62da9062f36ecd6504d1d5
+          approval-findings: 'true'
+          approval-files: 'false'
+          approval-node: 'false'
+      - name: Upload Gitleaks result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-secrets-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/secrets.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce Gitleaks result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+  container:
+    name: Docker build, restart and restore
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: 'docker build -t ladno:local .
+
+          make verify-container
+
+          '
+        name: Run Docker build, restart and restore
+        id: quality-command
+        continue-on-error: true
+      - name: Collect Docker build, restart and restore result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@d604116778ac4ba3e5cd54faabc314e56c94c2bc
+        with:
+          operation: collect
+          node-id: container
+          title: Docker build, restart and restore
+          adapter: exit-code
+          report-path: ''
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: e3670d83431ad353bae94bd5079681b828ba1f427e62da9062f36ecd6504d1d5
+          approval-findings: 'true'
+          approval-files: 'false'
+          approval-node: 'false'
+      - name: Upload Docker build, restart and restore result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-container-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/container.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce Docker build, restart and restore result
         if: always()
         shell: bash
         env:
@@ -76,7 +300,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - run: uv run --directory server --locked --extra test pytest --junitxml=../backend.xml
+      - run: uv run --directory server --locked --extra test pytest --cov=app --cov-fail-under=75 --junitxml=../backend.xml
         name: Run API and database
         id: quality-command
         continue-on-error: true
@@ -91,7 +315,7 @@ jobs:
           adapter: junit
           report-path: backend.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: bc4d665188624a4fd6b9a83b6580f5bece6df1edde2a65c6b397d96ea224d17c
+          graph-digest: e3670d83431ad353bae94bd5079681b828ba1f427e62da9062f36ecd6504d1d5
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -129,7 +353,7 @@ jobs:
 
           npm ci
 
-          npm run test -- --reporter=default --reporter=junit --outputFile.junit=../frontend.xml
+          npm run test -- --coverage --coverage.thresholds.lines=55 --reporter=default --reporter=junit --outputFile.junit=../frontend.xml
 
           '
         name: Run Web unit tests
@@ -146,7 +370,7 @@ jobs:
           adapter: junit
           report-path: frontend.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: bc4d665188624a4fd6b9a83b6580f5bece6df1edde2a65c6b397d96ea224d17c
+          graph-digest: e3670d83431ad353bae94bd5079681b828ba1f427e62da9062f36ecd6504d1d5
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -203,7 +427,7 @@ jobs:
           adapter: junit
           report-path: e2e.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: bc4d665188624a4fd6b9a83b6580f5bece6df1edde2a65c6b397d96ea224d17c
+          graph-digest: e3670d83431ad353bae94bd5079681b828ba1f427e62da9062f36ecd6504d1d5
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -260,7 +484,7 @@ jobs:
           adapter: junit
           report-path: activity.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: bc4d665188624a4fd6b9a83b6580f5bece6df1edde2a65c6b397d96ea224d17c
+          graph-digest: e3670d83431ad353bae94bd5079681b828ba1f427e62da9062f36ecd6504d1d5
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'

@@ -3,12 +3,22 @@ name = "ladno-server"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
-  "fastapi==0.121.3", "uvicorn[standard]==0.38.0", "sqlalchemy==2.0.44",
-  "alembic==1.17.2", "pydantic-settings==2.12.0", "pwdlib[argon2]==0.3.0",
-  "python-multipart==0.0.20", "typer==0.20.0"
+  "fastapi>=0.136",
+  "uvicorn[standard]==0.38.0",
+  "sqlalchemy==2.0.44",
+  "alembic==1.17.2",
+  "pydantic-settings>=2.14.2",
+  "pwdlib[argon2]==0.3.0",
+  "python-multipart>=0.0.31",
+  "typer==0.20.0",
 ]
 [project.optional-dependencies]
-test = ["pytest==9.0.1", "httpx==0.28.1", "pytest-xdist==3.8.0"]
+test = [
+    "pytest==9.0.1",
+    "httpx==0.28.1",
+    "pytest-xdist==3.8.0",
+    "pytest-cov==7.1.0",
+]
 [project.scripts]
 ladno = "app.cli:app"
 [build-system]

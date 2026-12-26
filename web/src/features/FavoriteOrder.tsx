@@ -2,7 +2,7 @@ import {ActionIcon,Loader} from '@mantine/core';
 import {ArrowDown,ArrowUp} from 'lucide-react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {allPages} from '../lib/paginate';
-import {api,getError,json,type Preset,type List} from '../lib/api';
+import {api,getError,json,type Preset} from '../lib/api';
 type OrderedPreset=Preset&{favorite_position?:number};
 export default function FavoriteOrder(){
  const qc=useQueryClient();

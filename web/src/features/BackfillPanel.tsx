@@ -41,14 +41,14 @@ const monthStart = () => today().slice(0, 8) + "01";
 async function allEvents(presetId: number) {
   const items: EventItem[] = [];
   let offset = 0;
-  do {
+  while (true) {
     const page = await api<List<EventItem>>(
       `/events?preset_id=${presetId}&include_cancelled=true&limit=200&offset=${offset}`,
     );
     items.push(...page.items);
     offset += page.items.length;
     if (!page.items.length || offset >= page.total) break;
-  } while (true);
+  }
   return items;
 }
 
@@ -280,15 +280,15 @@ export function BackfillPanel({ presetId, me }: Props) {
                 <label className={styles.event} key={e.id}>
                   <Checkbox
                     checked={selected.has(e.id)}
-                    onChange={(x) =>
+                    onChange={(x) => {
+                      const checked = x.currentTarget.checked;
                       setSelected((old) => {
                         const next = new Set(old);
-                        x.currentTarget.checked
-                          ? next.add(e.id)
-                          : next.delete(e.id);
+                        if (checked) next.add(e.id);
+                        else next.delete(e.id);
                         return next;
-                      })
-                    }
+                      });
+                    }}
                   />
                   <span className={styles.eventText}>
                     <strong>

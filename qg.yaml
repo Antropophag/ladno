@@ -26,9 +26,35 @@ nodes:
   graph:
     title: Validate generated workflows
     run: uvx --from quality-graph-cli==0.2.20 --with quality-graph-github==0.2.20 qg validate
+  static:
+    title: Ruff, ESLint and TypeScript
+    run: |
+      uvx ruff==0.17.8 check --select E9,F63,F7,F82,F401,F841,E722 server/app
+      cd web
+      npm ci
+      npm run lint
+      npm run typecheck
+  dependencies:
+    title: Dependency audit
+    run: |
+      npm audit --audit-level=high
+      npm audit --prefix web --audit-level=high
+      uv export --directory server --locked --no-dev --no-emit-project --no-hashes > "$RUNNER_TEMP/requirements.txt"
+      uvx pip-audit==2.10.1 --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
+  secrets:
+    title: Gitleaks
+    run: |
+      mkdir "$RUNNER_TEMP/source"
+      git archive HEAD | tar -xf - -C "$RUNNER_TEMP/source"
+      docker run --rm -v "$RUNNER_TEMP/source:/src:ro" zricethezav/gitleaks@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 dir /src --redact
+  container:
+    title: Docker build, restart and restore
+    run: |
+      docker build -t ladno:local .
+      make verify-container
   backend:
     title: API and database
-    run: uv run --directory server --locked --extra test pytest --junitxml=../backend.xml
+    run: uv run --directory server --locked --extra test pytest --cov=app --cov-fail-under=75 --junitxml=../backend.xml
     results:
       junit: backend.xml
   frontend:
@@ -36,7 +62,7 @@ nodes:
     run: |
       cd web
       npm ci
-      npm run test -- --reporter=default --reporter=junit --outputFile.junit=../frontend.xml
+      npm run test -- --coverage --coverage.thresholds.lines=55 --reporter=default --reporter=junit --outputFile.junit=../frontend.xml
     results:
       junit: frontend.xml
   e2e:
