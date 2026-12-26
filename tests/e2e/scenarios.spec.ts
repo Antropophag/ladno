@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { baseURL } from './origin';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { accountB, api, expectAccessibleControls, setupHousehold, twoContexts } from './helpers';
+import { accountB, api, brandColor, expectAccessibleControls, setupHousehold, twoContexts } from './helpers';
 
 test.describe.serial('два независимых пользователя', () => {
   let contextA: BrowserContext;
@@ -21,10 +21,19 @@ test.describe.serial('два независимых пользователя', (
     await test.step('Первое дело: добавить без оценок, закрепить и отметить без редактора', async () => {
       await pageA.getByRole('button', { name: 'Выбрать стартовые действия' }).click();
       await pageA.getByRole('checkbox', { name: 'Вынести мусор' }).check();
+      const submit = pageA.getByRole('button', { name: 'Добавить выбранные · 1' });
+      await expect(submit).toHaveCSS('background-color', brandColor('green'));
+      await submit.hover();
+      await expect(submit).toHaveCSS('background-color', brandColor('action-8'));
       await contextA.setOffline(true);
       try {
-        await pageA.getByRole('button', { name: 'Добавить выбранные · 1' }).click();
-        await expect(pageA.getByRole('dialog').getByRole('alert')).toContainText('Нет связи');
+        await submit.click();
+        const dialog = pageA.getByRole('dialog');
+        const alert = dialog.getByRole('alert');
+        await expect(alert).toContainText('Нет связи');
+        await expect(dialog).toHaveCSS('background-color', brandColor('surface'));
+        await expect(alert).toHaveCSS('background-color', brandColor('error-soft'));
+        await expect(alert).toHaveCSS('color', brandColor('error-ink'));
         await pageA.keyboard.press('Escape');
         await expect(pageA.getByRole('dialog')).toBeHidden();
       } finally {

@@ -1,9 +1,16 @@
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { baseURL } from './origin';
+import brand from '../../config/brand.json';
 
 export const accountA = { name: 'Полина', login: 'polina-e2e', password: 'correct horse battery' };
 export const accountB = { name: 'Тимофей', login: 'timofey-e2e', password: 'another correct horse' };
+
+export function brandColor(name: keyof typeof brand.colors) {
+  const hex = brand.colors[name];
+  const channels = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return `rgb(${channels.join(', ')})`;
+}
 
 export async function expectAccessibleControls(page: Page) {
   await page.evaluate(axe.source);
