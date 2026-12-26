@@ -121,6 +121,23 @@ test.describe('Редактор действия', () => {
     ]);
   });
 
+  test('Повтор не перезаписывает появившееся предложение партнёра', async ({ page }) => {
+    let writes = 0;
+    await page.route('**/api/presets/7', route => route.fulfill({ json: writes ? {
+      ...preset, pending_proposal: { id: 8, value: 5, proposer_id: 2, version: 1 },
+    } : preset }));
+    await page.route('**/api/presets/7/weight-proposals', route => {
+      writes++;
+      return route.fulfill({ status: 503 });
+    });
+    await page.goto('/presets/7');
+    const group = page.getByRole('group', { name: 'Предложить партнёру' });
+    await group.getByRole('button', { name: 'Предложить общий вес 3' }).click();
+    await group.getByRole('button', { name: 'Повторить' }).click();
+    await expect(group.getByRole('status')).toContainText('Ожидает решения: 5');
+    expect(writes).toBe(1);
+  });
+
   test('Предложение веса и оценка: ошибка сервера, явный повтор только своего действия', async ({ page }) => {
     await page.route('**/api/presets/7', route => route.fulfill({ json: preset }));
     await page.route('**/api/presets/7/rating/me', route => route.fulfill({ status: 500 }));

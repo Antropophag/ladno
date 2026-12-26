@@ -61,8 +61,6 @@ export default function StarterPicker({ presets, me }: { presets: Preset[]; me: 
   const empty = !presets.some((p) => !p.archived_at);
   if (skipped || (!opened && !empty)) return null;
   const close = () => {
-    if (add.isPending || actions.favorite.isPending || actions.mark.isPending || actions.undoQuick.isPending)
-      return;
     if (add.isError) void qc.invalidateQueries({ queryKey: ['presets'] });
     if (add.isSuccess) {
       completed.current.clear();

@@ -11,5 +11,5 @@ const theme=createTheme({
     Modal: Modal.extend({ defaultProps: { closeButtonProps } }),
   },
   fontFamily:'Inter, sans-serif',headings:{fontFamily:'Inter, sans-serif',fontWeight:'600'},primaryColor:'forest',primaryShade:7,colors:{forest:['#eef3ff','#e2eaff','#c4d5ff','#9ab7ff','#759bff','#527ff2','#3868e6',brand.colors.green,'#1e49b5','#183a91']},defaultRadius:'md',cursorType:'pointer'});
-const queryClient=new QueryClient({defaultOptions:{queries:{staleTime:5000,refetchInterval:15000,refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:(n,e)=>((e as {code?:string}).code==='offline'?n<2:n<1)},mutations:{retry:false}}});
+const queryClient=new QueryClient({defaultOptions:{queries:{staleTime:5000,refetchInterval:15000,refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:(n,e)=>((e as {code?:string}).code==='offline'?n<2:n<1)},mutations:{retry:false,networkMode:'always'}}});
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><MantineProvider theme={theme} forceColorScheme="light"><QueryClientProvider client={queryClient}><BrowserRouter><App queryClient={queryClient}/></BrowserRouter></QueryClientProvider></MantineProvider></React.StrictMode>);

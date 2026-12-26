@@ -21,6 +21,17 @@ test.describe.serial('два независимых пользователя', (
     await test.step('Первое дело: добавить без оценок, закрепить и отметить без редактора', async () => {
       await pageA.getByRole('button', { name: 'Выбрать стартовые действия' }).click();
       await pageA.getByRole('checkbox', { name: 'Вынести мусор' }).check();
+      await contextA.setOffline(true);
+      try {
+        await pageA.getByRole('button', { name: 'Добавить выбранные · 1' }).click();
+        await expect(pageA.getByRole('dialog').getByRole('alert')).toContainText('Нет связи');
+        await pageA.keyboard.press('Escape');
+        await expect(pageA.getByRole('dialog')).toBeHidden();
+      } finally {
+        await contextA.setOffline(false);
+      }
+      await pageA.getByRole('button', { name: 'Выбрать стартовые действия' }).click();
+      await expect(pageA.getByRole('checkbox', { name: 'Вынести мусор' })).toBeChecked();
       await pageA.getByRole('button', { name: 'Добавить выбранные · 1' }).click();
       await expect(pageA.getByText('Добавлено: 1')).toBeVisible();
       const { items } = await api<any>(contextA, '/presets');

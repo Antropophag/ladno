@@ -91,6 +91,11 @@ export function RatingBlock({ preset, user, onRated }: Props) {
     networkMode: "always",
     mutationFn: async (value: number) => {
       const latest = await api<Preset>(path);
+      if (latest.pending_proposal || latest.definition_revision !== preset.definition_revision) {
+        void qc.cancelQueries({ queryKey: presetKey });
+        qc.setQueryData(presetKey, latest);
+        throw { code: "definition_changed", message: "Действие изменено." } satisfies ApiError;
+      }
       return api(`${path}/weight-proposals`, {
         method: "POST",
         body: json({

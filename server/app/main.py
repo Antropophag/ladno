@@ -938,6 +938,8 @@ def proposal(id: int, b: S.Proposal, u=Depends(csrf), db: DB = Depends(db_sessio
             WeightProposal.preset_id == id, WeightProposal.status == "pending"
         )
     ):
+        if old.proposer_id != u.id:
+            err(409, "version_conflict", "У партнёра уже есть предложение. Обновите данные.")
         old.status = "cancelled"
         old.decided_at = utcnow()
     selected = (
