@@ -13,16 +13,23 @@ if [ -n "${E2E_BASE_URL:-}" ]; then
   exit 1
 fi
 
-# Each invocation starts a clean household. Do not combine the extended login budget
-# with the main suites or replace a caller's own grep expression.
+# The two established CI suites each publish one JUnit report. Only the household
+# requires a second server; keep every other browser check in its original suite.
 extended='zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
-for engine in chromium webkit; do
-  if [ "$#" -eq 0 ]; then
-    playwright test --project="$engine" --grep-invert "$extended"
-  else
-    playwright test --project="$engine" "$@"
-  fi
-done
 if [ "$#" -eq 0 ]; then
+  E2E_SHARED_SERVER=1 playwright test --grep-invert "$extended"
+  playwright test --project=webkit tests/e2e/scenarios.spec.ts
   exec playwright test --grep "$extended"
 fi
+previous=''
+for arg do
+  case "$previous:$arg" in
+    "--grep-invert:$extended") export E2E_SHARED_SERVER=1; exec playwright test "$@" ;;
+    "--grep:$extended") exec playwright test "$@" ;;
+  esac
+  previous=$arg
+done
+
+# Preserve arbitrary caller filters and isolate household setup for either browser.
+playwright test --project=chromium "$@"
+exec playwright test --project=webkit "$@"

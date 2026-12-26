@@ -20,7 +20,11 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    {
+      name: 'webkit', use: { ...devices['Desktop Safari'] },
+      // A server can be bootstrapped only once. The second household runs on a fresh server.
+      testIgnore: process.env.E2E_SHARED_SERVER ? '**/scenarios.spec.ts' : [],
+    },
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined

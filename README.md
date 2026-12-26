@@ -89,7 +89,7 @@ Vite проксирует `/api` на сервер. Swagger/OpenAPI: `/docs` и 
 cd server && uv run --extra test pytest
 cd ../web && npm ci && npm run test && npm run build
 cd .. && npm ci && npx playwright install chromium webkit
-# Как в CI: отдельно Chromium, WebKit и расширенные сценарии.
+# Как в CI: основная группа, отдельная семья WebKit и расширенные сценарии.
 unset E2E_BASE_URL
 npm run test:e2e
 npm run test:mobile
