@@ -530,7 +530,7 @@ function Shell({ me }: { me: Me }) {
           <Route path="/tasks" element={<Tasks me={me} />} />
           <Route path="/presets/new" element={<PresetEditor me={me} />} />
           <Route path="/presets/:id" element={<PresetEditor me={me} />} />
-          <Route path="/shopping" element={<Shopping />} />
+          <Route path="/shopping" element={<Shopping me={me} />} />
           <Route path="/contribution" element={<Contribution me={me} />} />
           <Route path="/events/:id" element={<EventDetail me={me} />} />
           <Route path="/events/new" element={<OneOff me={me} />} />
@@ -2039,7 +2039,8 @@ function RatingBlock({ preset, userId }: { preset?: Preset; userId: number }) {
   );
 }
 
-function Shopping() {
+function Shopping({ me }: { me: Me }) {
+  const [editing, setEditing] = useState<ShoppingItem | null>(null);
   const [open, ctl] = useDisclosure(false);
   const [clearOpen, clearCtl] = useDisclosure(false);
   const items = useQuery({
@@ -2085,6 +2086,8 @@ function Shopping() {
               <ShoppingRow
                 key={x.id}
                 item={x}
+                userId={me.user.id}
+                edit={() => setEditing(x)}
                 toggle={() => toggle.mutate(x)}
                 remove={() => remove.mutate(x)}
               />
@@ -2115,6 +2118,8 @@ function Shopping() {
               <ShoppingRow
                 key={x.id}
                 item={x}
+                userId={me.user.id}
+                edit={() => setEditing(x)}
                 toggle={() => toggle.mutate(x)}
                 remove={() => remove.mutate(x)}
               />
@@ -2126,6 +2131,13 @@ function Shopping() {
         <Plus />
       </Button>
       <ShoppingCreate opened={open} close={ctl.close} />
+      {editing && (
+        <ShoppingEdit
+          item={editing}
+          latest={items.data?.items.find((x) => x.id === editing.id)}
+          close={() => setEditing(null)}
+        />
+      )}
       <Modal
         opened={clearOpen}
         onClose={clearCtl.close}
@@ -2153,14 +2165,77 @@ function Shopping() {
 }
 function ShoppingRow({
   item,
+  userId,
+  edit,
   toggle,
   remove,
 }: {
   item: ShoppingItem;
+  userId: number;
+  edit: () => void;
   toggle: () => void;
   remove: () => void;
 }) {
-  const [opened, ctl] = useDisclosure(false);
+  return (
+    <div className="row">
+      <Checkbox
+        checked={!!item.purchased_at}
+        onChange={toggle}
+        aria-label={`${item.purchased_at ? "Вернуть" : "Куплено"}: ${item.title}`}
+        size="lg"
+        color="forest"
+      />
+      <div className="rowBody">
+        <div
+          className="rowTitle"
+          style={
+            item.purchased_at
+              ? { textDecoration: "line-through", color: "var(--muted)" }
+              : {}
+          }
+        >
+          {item.title}
+        </div>
+        {(item.quantity || item.note) && (
+          <div className="meta">
+            {[item.quantity, item.note].filter(Boolean).join(" · ")}
+          </div>
+        )}
+        {item.purchased_by != null && (
+          <div className="meta">
+            {item.purchased_by === userId ? "Куплено вами" : "Куплено партнёром"}
+          </div>
+        )}
+      </div>
+      <ActionIcon
+        variant="subtle"
+        color="forest"
+        aria-label={`Изменить: ${item.title}`}
+        onClick={edit}
+      >
+        <Pencil size={17} />
+      </ActionIcon>
+      <ActionIcon
+        variant="subtle"
+        color="red"
+        aria-label={`Удалить: ${item.title}`}
+        onClick={remove}
+      >
+        <Trash2 size={17} />
+      </ActionIcon>
+    </div>
+  );
+}
+function ShoppingEdit({
+  item,
+  latest,
+  close,
+}: {
+  item: ShoppingItem;
+  latest?: ShoppingItem;
+  close: () => void;
+}) {
+  const [base, setBase] = useState(item);
   const [title, setTitle] = useState(item.title),
     [quantity, setQuantity] = useState(item.quantity || ""),
     [note, setNote] = useState(item.note || "");
@@ -2169,97 +2244,70 @@ function ShoppingRow({
     mutationFn: () =>
       api(`/shopping/${item.id}`, {
         method: "PATCH",
-        body: json({ title, quantity, note, expected_version: item.version }),
+        body: json({ title, quantity, note, expected_version: base.version }),
       }),
+    onError: inv,
     onSuccess: () => {
       inv();
-      ctl.close();
+      close();
     },
   });
+  const conflict = (edit.error as { code?: string } | null)?.code === "version_conflict";
+  function review(current: ShoppingItem) {
+    if (title === base.title) setTitle(current.title);
+    if (quantity === (base.quantity || "")) setQuantity(current.quantity || "");
+    if (note === (base.note || "")) setNote(current.note || "");
+    setBase(current);
+    edit.reset();
+  }
   return (
-    <>
-      <div className="row">
-        <Checkbox
-          checked={!!item.purchased_at}
-          onChange={toggle}
-          aria-label={`${item.purchased_at ? "Вернуть" : "Куплено"}: ${item.title}`}
-          size="lg"
-          color="forest"
-        />
-        <div className="rowBody">
-          <div
-            className="rowTitle"
-            style={
-              item.purchased_at
-                ? { textDecoration: "line-through", color: "var(--muted)" }
-                : {}
-            }
-          >
-            {item.title}
-          </div>
-          {(item.quantity || item.note) && (
-            <div className="meta">
-              {[item.quantity, item.note].filter(Boolean).join(" · ")}
-            </div>
-          )}
-          {item.purchased_by && <div className="meta">Куплено партнёром</div>}
-        </div>
-        <ActionIcon
-          variant="subtle"
-          color="forest"
-          aria-label={`Изменить: ${item.title}`}
-          onClick={ctl.open}
-        >
-          <Pencil size={17} />
-        </ActionIcon>
-        <ActionIcon
-          variant="subtle"
-          color="red"
-          aria-label={`Удалить: ${item.title}`}
-          onClick={remove}
-        >
-          <Trash2 size={17} />
-        </ActionIcon>
-      </div>
-      <Drawer
-        opened={opened}
-        onClose={ctl.close}
-        position="bottom"
-        title="Изменить покупку"
+    <Drawer
+      opened
+      onClose={close}
+      position="bottom"
+      title="Изменить покупку"
+    >
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!conflict) edit.mutate();
+        }}
       >
-        <form
-          className="form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            edit.mutate();
-          }}
-        >
-          <TextInput
-            required
-            maxLength={200}
-            label="Что купить"
-            value={title}
-            onChange={(e) => setTitle(e.currentTarget.value)}
-          />
-          <TextInput
-            maxLength={50}
-            label="Количество"
-            value={quantity}
-            onChange={(e) => setQuantity(e.currentTarget.value)}
-          />
-          <Textarea
-            maxLength={500}
-            label="Заметка"
-            value={note}
-            onChange={(e) => setNote(e.currentTarget.value)}
-          />
-          {edit.isError && <ErrorBox error={edit.error} />}
-          <Button type="submit" loading={edit.isPending}>
-            Сохранить
-          </Button>
-        </form>
-      </Drawer>
-    </>
+        <TextInput
+          required
+          maxLength={200}
+          label="Что купить"
+          value={title}
+          onChange={(e) => setTitle(e.currentTarget.value)}
+        />
+        <TextInput
+          maxLength={50}
+          label="Количество"
+          value={quantity}
+          onChange={(e) => setQuantity(e.currentTarget.value)}
+        />
+        <Textarea
+          maxLength={500}
+          label="Заметка"
+          value={note}
+          onChange={(e) => setNote(e.currentTarget.value)}
+        />
+        {edit.isError && <ErrorBox error={edit.error} />}
+        {conflict && latest && latest.version !== base.version && (
+          <div className="notice">
+            <p>Сейчас в списке: {[latest.title, latest.quantity, latest.note].filter(Boolean).join(" · ")}</p>
+            <p>Обновим только поля, которые вы не меняли. Проверьте свои правки перед сохранением.</p>
+            <Button type="button" variant="light" onClick={() => review(latest)}>
+              Сверить изменения
+            </Button>
+          </div>
+        )}
+        <Button type="submit" disabled={conflict} loading={edit.isPending}>
+          Сохранить
+        </Button>
+      </form>
+    </Drawer>
   );
 }
 function ShoppingCreate({

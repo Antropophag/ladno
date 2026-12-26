@@ -168,11 +168,48 @@ test.describe.serial('два независимых пользователя', (
     await pageB.goto('/shopping');
     await expect(pageB.getByText('Оливковое масло extra virgin 0,75 л')).toBeVisible();
     await pageB.getByRole('checkbox', { name: /Куплено: Оливковое масло/ }).click();
-    await expect(pageB.getByText('Куплено партнёром')).toBeVisible();
+    await expect(pageB.getByText('Куплено вами')).toBeVisible();
+    await pageA.reload();
+    await expect(pageA.getByText('Куплено партнёром')).toBeVisible();
     const bought = (await api<any>(contextA, '/shopping')).items.find((x: any) => x.title.startsWith('Оливковое'));
     expect(bought.purchased_by).toBe(users[1].id);
     const after = await api<any>(contextA, '/reports/contribution?from=2020-01-01&to=2030-01-01&view=agreed');
     expect(after.coverage).toEqual(before.coverage);
+  });
+
+  test('D — синхронизация покупки не подменяет версию открытого черновика', async () => {
+    const item = await api<{ id: number; version: number }>(contextA, '/shopping', {
+      method: 'POST', data: { title: 'Кофе', quantity: '1 пачка' },
+    });
+    for (const page of [pageA, pageB]) {
+      await page.goto('/shopping');
+      await page.getByRole('button', { name: 'Изменить: Кофе' }).click();
+    }
+    const draft = pageA.getByRole('dialog', { name: 'Изменить покупку' });
+    await draft.getByLabel('Заметка').fill('В зёрнах');
+    await pageB.getByLabel('Количество').fill('2 пачки');
+    await pageB.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(pageB.getByText('2 пачки', { exact: true })).toBeVisible();
+
+    // Wait for the real background refresh behind the still-open drawer.
+    await expect(pageA.locator('.row .meta').filter({ hasText: /^2 пачки$/ })).toBeVisible({ timeout: 22_000 });
+    await expect(draft.getByLabel('Количество')).toHaveValue('1 пачка');
+    const patch = pageA.waitForResponse(r => r.url().endsWith(`/api/shopping/${item.id}`) && r.request().method() === 'PATCH');
+    await draft.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    const conflict = await patch;
+    expect(conflict.request().postDataJSON().expected_version).toBe(item.version);
+    expect(conflict.status()).toBe(409);
+    await expect(draft.getByRole('alert')).toContainText('Пункт уже изменён');
+    await expect(draft.getByLabel('Заметка')).toHaveValue('В зёрнах');
+    await draft.getByRole('button', { name: 'Сверить изменения' }).click();
+    await expect(draft.getByLabel('Количество')).toHaveValue('2 пачки');
+    await expect(draft.getByLabel('Заметка')).toHaveValue('В зёрнах');
+    await draft.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(draft).toBeHidden();
+    await pageB.reload();
+    for (const page of [pageA, pageB]) {
+      await expect(page.getByText('2 пачки · В зёрнах')).toBeVisible();
+    }
   });
 
   test('E — источник финансов и extra не меняют основной процент', async () => {
