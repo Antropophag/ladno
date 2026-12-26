@@ -667,12 +667,12 @@ function Today({ me }: { me: Me }) {
         action={
           <Group gap="sm"><NavLink to="/activity" className="thanksNav"><Heart size={18} />Спасибо</NavLink><button
             className="avatarPair"
-            aria-label="Открыть раздел Мы"
             onClick={() => nav("/us")}
             style={{ border: 0, background: "none" }}
           >
             <Avatar color="forest">{me.user.name[0]}</Avatar>
             {me.partner && <Avatar color="pink">{me.partner.name[0]}</Avatar>}
+            <span className="srOnly">Открыть раздел Мы</span>
           </button></Group>
         }
       />
@@ -720,9 +720,10 @@ function Today({ me }: { me: Me }) {
                       className="quickMain"
                       disabled={quick.isPending}
                       onClick={() => quick.mutate({ preset: p, intent: "quick" })}
-                      aria-label={`Отметить: ${p.title}`}
                     >
-                      <div className="quickTitle">{p.title}</div>
+                      <div className="quickTitle">
+                        <span className="srOnly">Отметить: </span>{p.title}
+                      </div>
                       <div className="quickMeta">
                         {p.unit}
                         {p.amount_minor != null && (
@@ -1275,14 +1276,12 @@ function Tasks({ me }: { me: Me }) {
         title="Дела"
         subtitle="Планы отдельно, выполненные действия отдельно"
       />
-      <Tabs value={tab} onChange={(v) => setTab(v || "tasks")}>
-        <Tabs.List grow>
+      <Tabs value={tab} onChange={(v) => setTab(v || "tasks")} keepMounted={false}>
+        <Tabs.List grow aria-label="Дела">
           <Tabs.Tab value="tasks">Задачи</Tabs.Tab>
           <Tabs.Tab value="presets">Сохранённые действия</Tabs.Tab>
         </Tabs.List>
-      </Tabs>
-      {tab === "tasks" ? (
-        <>
+        <Tabs.Panel value="tasks">
           <div className="filters" style={{ marginTop: 18 }}>
             {[
               ["open", "Открытые"],
@@ -1293,7 +1292,8 @@ function Tasks({ me }: { me: Me }) {
             ].map(([value, label]) => (
               <button
                 key={value}
-                className={`filter ${taskFilter === value ? "on" : ""}`}
+                className="filter"
+                aria-pressed={taskFilter === value}
                 onClick={() => setTaskFilter(value)}
               >
                 {label}
@@ -1358,9 +1358,8 @@ function Tasks({ me }: { me: Me }) {
             close={taskCtl.close}
             presets={presets.data?.items || []}
           />
-        </>
-      ) : (
-        <>
+        </Tabs.Panel>
+        <Tabs.Panel value="presets">
           <TextInput
             mt="lg"
             leftSection={<Search size={18} />}
@@ -1378,7 +1377,8 @@ function Tasks({ me }: { me: Me }) {
             ].map(([value, label]) => (
               <button
                 key={value}
-                className={`filter ${presetFilter === value ? "on" : ""}`}
+                className="filter"
+                aria-pressed={presetFilter === value}
                 onClick={() => setPresetFilter(value)}
               >
                 {label}
@@ -1437,8 +1437,8 @@ function Tasks({ me }: { me: Me }) {
           >
             <Plus />
           </Button>
-        </>
-      )}
+        </Tabs.Panel>
+      </Tabs>
     </>
   );
 }
@@ -2427,21 +2427,24 @@ function Balance({ report }: { report: Report }) {
         text={`Учтено ${report.coverage.included} из ${report.coverage.total} действий.`}
       />
     );
+  const firstShare = `${a.pct.toFixed(1).replace(".", ",")}%`;
+  const secondShare = `${b.pct?.toFixed(1).replace(".", ",")}%`;
   return (
     <div className="paper">
       <div className="balanceNames">
         <span>
           {a.name} ·{" "}
-          <span className="metric">{a.pct.toFixed(1).replace(".", ",")}%</span>
+          <span className="metric">{firstShare}</span>
         </span>
         <span>
           {b.name} ·{" "}
-          <span className="metric">{b.pct?.toFixed(1).replace(".", ",")}%</span>
+          <span className="metric">{secondShare}</span>
         </span>
       </div>
       <div
         className="balanceBar"
-        aria-label={`${a.name} ${a.pct.toFixed(1)}%, ${b.name} ${b.pct?.toFixed(1)}%`}
+        role="img"
+        aria-label={`${a.name}: ${firstShare}; ${b.name}: ${secondShare}`}
       >
         <span style={{ width: `${a.pct}%` }} />
         <span style={{ width: `${b.pct}%` }} />
@@ -2943,15 +2946,19 @@ function Us({ me }: { me: Me }) {
               )
               .slice(0, 5)
               .map((p) => (
-                <div className="row" key={p.id}>
+                <NavLink
+                  key={p.id}
+                  className="row ratingLink"
+                  to={`/presets/${p.id}`}
+                >
                   <div className="rowBody">
-                    <div className="rowTitle">{p.title}</div>
+                    <div className="rowTitle">
+                      <span className="srOnly">Оценить: </span>{p.title}
+                    </div>
                     <div className="meta">Ваша личная оценка не выставлена</div>
                   </div>
-                  <NavLink to={`/presets/${p.id}`}>
-                    <ChevronRight />
-                  </NavLink>
-                </div>
+                  <ChevronRight aria-hidden="true" />
+                </NavLink>
               ))}
           </div>
         ) : (

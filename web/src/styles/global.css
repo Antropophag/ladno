@@ -21,6 +21,11 @@ html {
   scroll-behavior: smooth;
 }
 body {
+  --mantine-color-dimmed: var(--muted);
+  --mantine-color-error: var(--error);
+  --mantine-color-red-light-color: var(--error);
+  --mantine-color-red-filled: var(--error);
+  --mantine-color-red-filled-hover: color-mix(in srgb, var(--error), black 10%);
   margin: 0;
   min-width: 0;
   min-height: 100dvh;
@@ -61,9 +66,6 @@ body {
 .mantine-Button-root {
   min-height: 44px;
   border-radius: 12px;
-}
-.mantine-Button-root[data-variant="filled"] {
-  background: #2459da;
 }
 .demoBadge {
   width: max-content;
@@ -266,6 +268,12 @@ a {
 .row:last-child {
   border-bottom: 0;
 }
+.ratingLink {
+  text-decoration: none;
+}
+.ratingLink .rowTitle {
+  color: var(--ink);
+}
 .rowBody {
   min-width: 0;
   flex: 1;
@@ -330,7 +338,7 @@ a {
   border-radius: 999px;
   color: var(--ink);
 }
-.filter.on {
+.filter[aria-pressed="true"] {
   background: var(--green);
   color: white;
   border-color: var(--green);

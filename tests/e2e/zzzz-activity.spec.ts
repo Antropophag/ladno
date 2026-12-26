@@ -38,8 +38,8 @@ test('исполнители, благодарности, прочтение и 
   await pageB.goto('/today');
   const row = pageB.locator('.eventRow').filter({ hasText: first.title }).first();
   await expect(row.locator('.performer')).toContainText(me.user.name);
-  await row.getByRole('button', { name: 'Было приятно' }).click();
-  await expect(row.getByRole('button', { name: 'Было приятно' })).toHaveAttribute('aria-pressed', 'true');
+  await row.getByRole('button', { name: /^Спасибо/ }).click();
+  await expect(row.getByRole('button', { name: /^Спасибо/ })).toHaveAttribute('aria-pressed', 'true');
   await pageA.goto('/today');
   await expect(pageA.getByText('Вашу заботу заметили')).toBeVisible();
   await expect(pageA.getByText(/\d+ (день|дня|дней) подряд/)).toBeVisible();

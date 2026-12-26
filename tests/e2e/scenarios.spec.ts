@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { accountB, api, setupHousehold, twoContexts } from './helpers';
+import { accountB, api, expectAccessibleControls, setupHousehold, twoContexts } from './helpers';
 
 test.describe.serial('два независимых пользователя', () => {
   let contextA: BrowserContext;
@@ -35,6 +35,41 @@ test.describe.serial('два независимых пользователя', (
     await contextB?.close();
   });
 
+  test('оба участника переключают вкладки и фильтры, закрывают панель с клавиатуры', async () => {
+    for (const page of [pageA, pageB]) {
+      await page.goto('/tasks');
+      const tasks = page.getByRole('tab', { name: 'Задачи', selected: true });
+      const taskPanel = page.getByRole('tabpanel', { name: 'Задачи' });
+      await expect(taskPanel).toBeVisible();
+      await expect(taskPanel.getByRole('button', { name: 'Открытые', pressed: true })).toBeVisible();
+      await tasks.focus();
+      await page.keyboard.press('Tab');
+      await expect(taskPanel.getByRole('button', { name: 'Открытые' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      await expect(taskPanel.getByRole('button', { name: 'Сегодня', pressed: true })).toBeVisible();
+      await expect(taskPanel.getByRole('button', { name: 'Открытые', pressed: false })).toBeVisible();
+      await tasks.press('ArrowRight');
+      const presets = page.getByRole('tabpanel', { name: 'Сохранённые действия' });
+      await expect(presets).toBeVisible();
+      await expect(taskPanel).toBeHidden();
+      await presets.getByRole('button', { name: 'Архив', pressed: false }).press('Enter');
+      await expect(presets.getByRole('button', { name: 'Архив', pressed: true })).toBeVisible();
+      await expectAccessibleControls(page);
+
+      await page.goto('/shopping');
+      const add = page.getByRole('button', { name: 'Добавить покупку' });
+      await add.press('Enter');
+      const drawer = page.getByRole('dialog', { name: 'Добавить в список' });
+      await expect(drawer.getByRole('button', { name: 'Закрыть' })).toBeVisible();
+      await expect(drawer).toHaveCSS('opacity', '1');
+      await expectAccessibleControls(page);
+      await page.keyboard.press('Escape');
+      await expect(drawer).toBeHidden();
+      await expect(add).toBeFocused();
+    }
+  });
+
   test('A — оценки, согласование, быстрая отметка, реакция, отчёты и отмена', async () => {
     await pageA.goto('/tasks?tab=presets');
     await pageA.getByRole('button', { name: 'Добавить сохранённое действие' }).click();
@@ -55,7 +90,14 @@ test.describe.serial('два независимых пользователя', (
     await pageA.locator('.formSection').filter({ hasText: 'Моя личная оценка' }).getByRole('button', { name: '5', exact: true }).click();
     await expect.poll(async () => (await api<any>(contextA, `/presets/${preset.id}`)).ratings[String(users[0].id)]).toBe(5);
 
-    await pageB.goto(`/presets/${preset.id}`);
+    await pageB.goto('/us');
+    const rate = pageB.getByRole('link', { name: `Оценить: ${preset.title}` });
+    await expect(rate).toBeVisible();
+    await expectAccessibleControls(pageB);
+    await rate.press('Enter');
+    await expect(pageB).toHaveURL(new RegExp(`/presets/${preset.id}$`));
+    await expect(pageB.getByRole('button', { name: 'Переместить в архив' })).toBeVisible();
+    await expectAccessibleControls(pageB);
     await pageB.locator('.formSection').filter({ hasText: 'Моя личная оценка' }).getByRole('button', { name: '2', exact: true }).click();
     await expect.poll(async () => (await api<any>(contextB, `/presets/${preset.id}`)).ratings[String(users[1].id)]).toBe(2);
 
@@ -70,11 +112,20 @@ test.describe.serial('два независимых пользователя', (
     await pageA.getByRole('button', { name: `Отметить: ${preset.title}` }).click();
     await expect.poll(async () => (await api<any>(contextA, '/events')).total).toBe(1);
     await pageA.reload();
+    await expect(pageA.getByRole('button', { name: `Отметить: ${preset.title}` })).toBeVisible();
+    await expectAccessibleControls(pageA);
     expect((await api<any>(contextA, '/events')).total).toBe(1);
 
     await pageB.goto('/today');
     await expect(pageB.getByText(preset.title)).toBeVisible();
-    await pageB.getByRole('button', { name: 'Очень выручил' }).click();
+    await expect(pageB.getByRole('img', { name: /Полина.*100,0%/ })).toBeVisible();
+    const reactions = pageB.getByRole('group', { name: 'Благодарности за действие' });
+    for (const label of ['Спасибо', 'Выручил', 'Супер']) {
+      await expect(reactions.getByRole('button', { name: new RegExp(`^${label}`), pressed: false })).toBeVisible();
+    }
+    await expectAccessibleControls(pageB);
+    await reactions.getByRole('button', { name: /^Выручил/ }).press('Enter');
+    await expect(reactions.getByRole('button', { name: /^Выручил/, pressed: true })).toBeVisible();
     await expect.poll(async () => (await api<any>(contextA, '/events')).items[0].reactions?.length ?? 0).toBe(1);
 
     await pageA.goto('/contribution');
@@ -87,8 +138,15 @@ test.describe.serial('два независимых пользователя', (
     await expect(pageA.getByText('Учтено 1 из 1 действий')).toBeVisible();
 
     await pageA.getByText(preset.title).click();
-    await pageA.getByRole('button', { name: 'Отменить запись' }).click();
-    await pageA.getByRole('dialog', { name: 'Отменить запись?' }).getByRole('button', { name: 'Отменить запись' }).click();
+    const cancel = pageA.getByRole('button', { name: 'Отменить запись' });
+    await expect(cancel).toBeVisible();
+    await expectAccessibleControls(pageA);
+    await cancel.press('Enter');
+    const dialog = pageA.getByRole('dialog', { name: 'Отменить запись?' });
+    await expect(dialog.getByRole('button', { name: 'Закрыть' })).toBeVisible();
+    await expect(dialog).toHaveCSS('opacity', '1');
+    await expectAccessibleControls(pageA);
+    await dialog.getByRole('button', { name: 'Отменить запись' }).click();
     await expect.poll(async () => (await api<any>(contextA, '/events')).total).toBe(0);
     await pageB.goto('/contribution');
     await expect(pageB.getByText('Пока нет оценённых действий')).toBeVisible();

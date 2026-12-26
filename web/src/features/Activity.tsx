@@ -30,11 +30,11 @@ export function Reactions({ event, me }: { event: EventItem; me: Me }) {
     onSuccess: () => { for (const key of ['events', 'event', 'extras', 'activity', 'tasks', 'agenda']) void qc.invalidateQueries({ queryKey: [key] }); },
   });
   return <>
-    <div className="reacts" aria-label="Благодарности за действие">
+    <div className="reacts" role="group" aria-label="Благодарности за действие">
       {reactionKinds.map(([kind, Icon, label]) => {
         const reactions = event.reactions?.filter(r => r.kind === kind) ?? [];
         const names = reactions.map(r => [me.user, me.partner].find(p => p?.id === r.user_id)?.name).filter(Boolean).join(', ');
-        return <button key={kind} type="button" aria-label={label} title={names ? `${label} · ${names}` : label} aria-pressed={mine === kind} className={mine === kind ? 'on' : ''} disabled={mutation.isPending || !!event.deleted_at} onClick={() => mutation.mutate(kind)}><Icon size={17}/><span>{kind === 'pleasant' ? 'Спасибо' : kind === 'helped' ? 'Выручил' : 'Супер'}</span>{reactions.length > 0 && <b>{reactions.length}</b>}</button>;
+        return <button key={kind} type="button" title={names ? `${label} · ${names}` : label} aria-pressed={mine === kind} className={mine === kind ? 'on' : ''} disabled={mutation.isPending || !!event.deleted_at} onClick={() => mutation.mutate(kind)}><Icon size={17}/><span>{kind === 'pleasant' ? 'Спасибо' : kind === 'helped' ? 'Выручил' : 'Супер'}</span>{reactions.length > 0 && <b>{reactions.length}</b>}</button>;
       })}
     </div>
     {event.reactions?.length ? <p className="meta reactionNames">{event.reactions.map(r => `${[me.user, me.partner].find(p => p?.id === r.user_id)?.name ?? 'Участник'}: ${reactionKinds.find(([kind]) => kind === r.kind)?.[2]}`).join(' · ')}</p> : null}
