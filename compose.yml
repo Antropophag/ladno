@@ -1,0 +1,16 @@
+name: ladno
+services:
+  app:
+    build: .
+    image: ladno:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/ladno.sqlite3
+      STATIC_DIR: /app/web/dist
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8000"
+    volumes:
+      - data:/data
+volumes:
+  data:

@@ -1,0 +1,17 @@
+{
+  "displayName": "Ладно",
+  "latinName": "Ladno",
+  "slug": "ladno",
+  "description": "Дела вместе. Забота каждый день.",
+  "colors": {
+    "paper": "#F4F6FA",
+    "surface": "#FFFFFF",
+    "ink": "#182132",
+    "muted": "#596579",
+    "green": "#2459DA",
+    "pink": "#D96087",
+    "terracotta": "#975108",
+    "line": "#DFE5EF",
+    "error": "#B42318"
+  }
+}

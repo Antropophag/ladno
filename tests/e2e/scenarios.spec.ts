@@ -1,0 +1,225 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { accountB, api, setupHousehold, twoContexts } from './helpers';
+
+test.describe.serial('два независимых пользователя', () => {
+  let contextA: BrowserContext;
+  let contextB: BrowserContext;
+  let pageA: Page;
+  let pageB: Page;
+  let users: Array<{ id: number; name: string }>;
+  let categories: Array<{ id: number; name: string; kind: string }>;
+
+  test.beforeAll(async ({ browser, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Полный stateful сценарий выполняется в Chromium; WebKit проверяется visual.spec.ts');
+    ({ contextA, contextB, pageA, pageB } = await twoContexts(browser));
+    await setupHousehold(pageA);
+
+    await pageA.getByRole('link', { name: 'Мы' }).click();
+    await pageA.getByRole('button', { name: 'Создать приглашение' }).click();
+    const invite = await pageA.getByLabel('Ссылка действует 48 часов').inputValue();
+    await pageB.goto(invite);
+    await pageB.getByLabel('Ваше имя').fill(accountB.name);
+    await pageB.getByLabel('Логин').fill(accountB.login);
+    await pageB.getByLabel('Пароль').fill(accountB.password);
+    await pageB.getByRole('button', { name: 'Присоединиться' }).click();
+    await expect(pageB).toHaveURL(/\/today$/);
+
+    const meA = await api<any>(contextA, '/auth/me');
+    users = [meA.user, meA.partner];
+    categories = (await api<any>(contextA, '/categories')).items;
+  });
+
+  test.afterAll(async () => {
+    await contextA?.close();
+    await contextB?.close();
+  });
+
+  test('A — оценки, согласование, быстрая отметка, реакция, отчёты и отмена', async () => {
+    await pageA.goto('/tasks?tab=presets');
+    await pageA.getByRole('button', { name: 'Добавить сохранённое действие' }).click();
+    await pageA.getByLabel('Название').fill('Приготовить длинный семейный ужин для уютного вечера');
+    await pageA.getByLabel('Единица выполнения').fill('Один ужин');
+    await pageA.getByRole('textbox', { name: 'Категория' }).click();
+    await pageA.getByRole('option', { name: 'Быт' }).click();
+    await pageA.getByLabel('Показывать в быстрых отметках').check();
+    await pageA.getByRole('button', { name: 'Сохранить действие' }).click();
+    await expect(pageA.getByText('Приготовить длинный семейный ужин')).toBeVisible();
+
+    const presets = (await api<any>(contextA, '/presets')).items;
+    const preset = presets.find((p: any) => p.title.startsWith('Приготовить'));
+    expect(preset).toBeTruthy();
+    await api(contextA, `/presets/${preset.id}/favorite`, { method: 'PUT', data: { favorite: true, position: 0 } });
+
+    await pageA.getByRole('button', { name: `Изменить: ${preset.title}` }).click();
+    await pageA.locator('.formSection').filter({ hasText: 'Моя личная оценка' }).getByRole('button', { name: '5', exact: true }).click();
+    await expect.poll(async () => (await api<any>(contextA, `/presets/${preset.id}`)).ratings[String(users[0].id)]).toBe(5);
+
+    await pageB.goto(`/presets/${preset.id}`);
+    await pageB.locator('.formSection').filter({ hasText: 'Моя личная оценка' }).getByRole('button', { name: '2', exact: true }).click();
+    await expect.poll(async () => (await api<any>(contextB, `/presets/${preset.id}`)).ratings[String(users[1].id)]).toBe(2);
+
+    await pageA.getByRole('button', { name: 'Предложить общий вес 4' }).click();
+    await pageB.goto('/us');
+    await expect(pageB.getByText('предлагает вес 4')).toBeVisible();
+    await pageB.getByRole('button', { name: 'Принять' }).click();
+    await expect.poll(async () => (await api<any>(contextA, `/presets/${preset.id}`)).active_agreed_weight).toBe(4);
+
+    await pageA.setViewportSize({ width: 390, height: 844 });
+    await pageA.goto('/today');
+    await pageA.getByRole('button', { name: `Отметить: ${preset.title}` }).click();
+    await expect.poll(async () => (await api<any>(contextA, '/events')).total).toBe(1);
+    await pageA.reload();
+    expect((await api<any>(contextA, '/events')).total).toBe(1);
+
+    await pageB.goto('/today');
+    await expect(pageB.getByText(preset.title)).toBeVisible();
+    await pageB.getByRole('button', { name: 'Очень выручил' }).click();
+    await expect.poll(async () => (await api<any>(contextA, '/events')).items[0].reactions?.length ?? 0).toBe(1);
+
+    await pageA.goto('/contribution');
+    await expect(pageA.getByLabel(/Полина: 100,0%/)).toBeVisible();
+    await pageA.getByRole('textbox', { name: 'Как считаем' }).click();
+    await pageA.getByRole('option', { name: 'По моей шкале' }).click();
+    await expect(pageA.getByText('Учтено 1 из 1 действий')).toBeVisible();
+    await pageA.getByRole('textbox', { name: 'Как считаем' }).click();
+    await pageA.getByRole('option', { name: /По шкале Тимофей/ }).click();
+    await expect(pageA.getByText('Учтено 1 из 1 действий')).toBeVisible();
+
+    await pageA.getByText(preset.title).click();
+    await pageA.getByRole('button', { name: 'Отменить запись' }).click();
+    await pageA.getByRole('dialog', { name: 'Отменить запись?' }).getByRole('button', { name: 'Отменить запись' }).click();
+    await expect.poll(async () => (await api<any>(contextA, '/events')).total).toBe(0);
+    await pageB.goto('/contribution');
+    await expect(pageB.getByText('Пока нет оценённых действий')).toBeVisible();
+  });
+
+  test('A — повтор по расписанию не создаёт дубль, отдельная отметка создаёт', async () => {
+    const weekday = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
+    const preset = await api<any>(contextA, '/presets', { method: 'POST', data: {
+      title: 'Полить все домашние растения', unit: 'Один полив', category_id: categories[0].id,
+      mode: 'base', default_allocations: [{ user_id: users[0].id, share_bps: 10000 }],
+      schedule: { type: 'weekdays', weekdays: [weekday], start_date: new Date().toISOString().slice(0, 10) },
+    } });
+    await api(contextA, `/presets/${preset.id}/favorite`, { method: 'PUT', data: { favorite: true, position: 1 } });
+    await pageA.goto('/today');
+    await pageA.getByRole('button', { name: `Отметить: ${preset.title}` }).click();
+    await expect.poll(async () => (await api<any>(contextA, '/events')).total).toBe(1);
+    const body = { expected_preset_version: preset.version, use_defaults: true, intent: 'quick', idempotency_key: randomUUID() };
+    const duplicate = await contextB.request.post(`/api/agenda/${preset.id}/${new Date().toISOString().slice(0, 10)}/complete`, {
+      data: body, headers: { Origin: 'http://127.0.0.1:4173', 'X-CSRF-Token': (await api<any>(contextB, '/auth/me')).csrf_token },
+    });
+    expect([200, 409]).toContain(duplicate.status());
+    expect((await api<any>(contextA, '/events')).total).toBe(1);
+    await api(contextA, '/events', { method: 'POST', data: { preset_id: preset.id, expected_preset_version: (await api<any>(contextA, `/presets/${preset.id}`)).version, use_defaults: true, intent: 'standalone', idempotency_key: randomUUID() } });
+    expect((await api<any>(contextA, '/events')).total).toBe(2);
+  });
+
+  test('B — поздние личная оценка и согласованный backfill', async () => {
+    const preset = await api<any>(contextA, '/presets', { method: 'POST', data: { title: 'Разобрать старые документы', unit: 'Один разбор', category_id: categories[1].id, mode: 'base', default_allocations: [{ user_id: users[0].id, share_bps: 10000 }] } });
+    const event = await api<any>(contextA, '/events', { method: 'POST', data: { preset_id: preset.id, expected_preset_version: preset.version, use_defaults: true, intent: 'standalone', idempotency_key: randomUUID() } });
+    const before = await api<any>(contextA, `/reports/contribution?from=2020-01-01&to=2030-01-01&view=agreed`);
+    expect(before.coverage.included).toBe(0);
+    await api(contextA, `/events/${event.id}/rating/me`, { method: 'PUT', data: { value: 5, expected_version: event.version } });
+    const afterA = await api<any>(contextA, `/events/${event.id}`);
+    await api(contextB, `/events/${event.id}/rating/me`, { method: 'PUT', data: { value: 2, expected_version: afterA.version } });
+    const proposal = await api<any>(contextA, `/presets/${preset.id}/weight-proposals`, { method: 'POST', data: { value: 3, scope: 'future_and_selected', target_definition_revision: 1, backfill_event_ids: [event.id], expected_version: preset.version } });
+    await api(contextB, `/weight-proposals/${proposal.id}/accept`, { method: 'POST', data: { expected_version: proposal.version } });
+    const updated = await api<any>(contextA, `/events/${event.id}`);
+    expect(updated.agreed_weight).toBe(3);
+    expect(updated.ratings_snapshot).toMatchObject({ [users[0].id]: 5, [users[1].id]: 2 });
+    expect((await api<any>(contextA, `/events/${event.id}/history`)).items.length).toBeGreaterThanOrEqual(4);
+  });
+
+  test('C — два клиента завершают одну задачу только один раз, отмена открывает её', async () => {
+    const preset = (await api<any>(contextA, '/presets')).items[0];
+    const task = await api<any>(contextA, '/tasks', { method: 'POST', data: { preset_id: preset.id, due_date: null, note: 'Один слот', assignee: 'any' } });
+    const complete = (context: BrowserContext) => api<any>(context, `/tasks/${task.id}/complete`, { method: 'POST', data: { expected_version: task.version, use_defaults: true, intent: 'quick', idempotency_key: randomUUID() }, failOnStatusCode: false });
+    const [one, two] = await Promise.all([complete(contextA), complete(contextB)]);
+    const ids = new Set([one.id, two.id].filter(Boolean));
+    expect(ids.size).toBe(1);
+    const completion = one.id ? one : two;
+    const authorContext = completion.recorded_by === users[0].id ? contextA : contextB;
+    await api(authorContext, `/events/${completion.id}/cancel`, { method: 'POST', data: { expected_version: completion.version } });
+    const reopened = (await api<any>(contextA, '/tasks')).items.find((x: any) => x.id === task.id);
+    expect(reopened.status).toBe('open');
+  });
+
+  test('D — общий список покупок не начисляет баллы', async () => {
+    const before = await api<any>(contextA, '/reports/contribution?from=2020-01-01&to=2030-01-01&view=agreed');
+    await pageA.goto('/shopping');
+    await pageA.getByRole('button', { name: 'Добавить покупку' }).click();
+    await pageA.getByLabel('Что купить').fill('Оливковое масло extra virgin 0,75 л');
+    await pageA.getByLabel('Количество').fill('2 бутылки');
+    await pageA.getByRole('button', { name: 'Добавить', exact: true }).click();
+    await pageB.goto('/shopping');
+    await expect(pageB.getByText('Оливковое масло extra virgin 0,75 л')).toBeVisible();
+    await pageB.getByRole('checkbox', { name: /Куплено: Оливковое масло/ }).click();
+    await expect(pageB.getByText('Куплено партнёром')).toBeVisible();
+    const bought = (await api<any>(contextA, '/shopping')).items.find((x: any) => x.title.startsWith('Оливковое'));
+    expect(bought.purchased_by).toBe(users[1].id);
+    const after = await api<any>(contextA, '/reports/contribution?from=2020-01-01&to=2030-01-01&view=agreed');
+    expect(after.coverage).toEqual(before.coverage);
+  });
+
+  test('E — источник финансов и extra не меняют основной процент', async () => {
+    const finance = categories.find(c => c.kind === 'finance')!;
+    const p = await api<any>(contextA, '/presets', { method: 'POST', data: { title: 'Оплатить месячный пакет терапии', unit: 'Один пакет', category_id: finance.id, mode: 'base', amount_minor: 123456, beneficiary: users[0].id, default_allocations: [{ user_id: users[1].id, share_bps: 10000 }] } });
+    const proposal = await api<any>(contextA, `/presets/${p.id}/weight-proposals`, { method: 'POST', data: { value: 4, scope: 'future_and_selected', target_definition_revision: 1, backfill_event_ids: [], expected_version: p.version } });
+    await api(contextB, `/weight-proposals/${proposal.id}/accept`, { method: 'POST', data: { expected_version: proposal.version } });
+    await api(contextA, '/events', { method: 'POST', data: { preset_id: p.id, expected_preset_version: (await api<any>(contextA, `/presets/${p.id}`)).version, use_defaults: true, intent: 'standalone', idempotency_key: randomUUID() } });
+    const base = await api<any>(contextA, '/reports/contribution?from=2020-01-01&to=2030-01-01&view=agreed');
+    const extra = await api<any>(contextA, '/presets', { method: 'POST', data: { title: 'Неожиданный особенный поступок', unit: 'Один поступок', category_id: categories[0].id, mode: 'extra', default_allocations: [{ user_id: users[0].id, share_bps: 10000 }] } });
+    await api(contextA, '/events', { method: 'POST', data: { preset_id: extra.id, expected_preset_version: extra.version, use_defaults: true, intent: 'standalone', idempotency_key: randomUUID() } });
+    const after = await api<any>(contextA, '/reports/contribution?from=2020-01-01&to=2030-01-01&view=agreed');
+    expect(after.members.map((m: any) => m.pct)).toEqual(base.members.map((m: any) => m.pct));
+    const financialEvent = (await api<any>(contextA, '/events')).items.find((e: any) => e.preset_id === p.id);
+    expect(financialEvent.amount_minor).toBe(123456);
+    expect(financialEvent.allocations[String(users[1].id)]).toBe(10000);
+    expect(financialEvent.recorded_by).toBe(users[0].id);
+  });
+
+  test('F — потеря сети показывает ошибку, повтор того же запроса не дублирует запись', async () => {
+    const preset = (await api<any>(contextA, '/presets')).items[0];
+    await api(contextA, `/presets/${preset.id}/favorite`, { method: 'PUT', data: { favorite: true, position: 0 } });
+    await pageA.goto('/today');
+    let captured: any;
+    await pageA.route('**/api/events', async route => {
+      if (route.request().method() === 'POST') {
+        captured = route.request().postDataJSON();
+        await route.abort('internetdisconnected');
+      } else await route.continue();
+    });
+    await pageA.getByRole('button', { name: `Отметить: ${preset.title}` }).click();
+    await expect(pageA.getByRole('alert')).toContainText('Нет связи с сервером');
+    await pageA.setViewportSize({ width: 390, height: 844 });
+    await pageA.screenshot({ path: '.impeccable/review/e2e-offline-error-390.png', fullPage: true });
+    expect(captured.idempotency_key).toBeTruthy();
+    await pageA.unroute('**/api/events');
+    const before = (await api<any>(contextA, '/events')).total;
+    await api(contextA, '/events', { method: 'POST', data: captured });
+    await api(contextA, '/events', { method: 'POST', data: captured });
+    expect((await api<any>(contextA, '/events')).total).toBe(before + 1);
+  });
+
+  test('главная устойчиво показывает четыре быстрых карточки сеткой 2×2', async () => {
+    for (const [position, title] of [[2, 'Проверить семейный календарь'], [3, 'Разобрать чистое бельё']] as const) {
+      const preset = await api<any>(contextA, '/presets', { method: 'POST', data: {
+        title, unit: 'Одно выполнение', category_id: categories[position === 2 ? 1 : 0].id,
+        mode: 'base', default_allocations: [{ user_id: users[0].id, share_bps: 10000 }],
+      } });
+      await api(contextA, `/presets/${preset.id}/favorite`, { method: 'PUT', data: { favorite: true, position } });
+    }
+    await pageA.setViewportSize({ width: 390, height: 844 });
+    await pageA.goto('/today');
+    await expect(pageA.getByRole('button', { name: /^Отметить:/ })).toHaveCount(4);
+    await expect(pageA.locator('.quickGrid')).toHaveCSS('grid-template-columns', /\d+(\.\d+)?px \d+(\.\d+)?px/);
+  });
+
+  test('защита SPA/API — неизвестный API остаётся JSON 404', async () => {
+    const response = await contextA.request.get('/api/definitely-missing');
+    expect(response.status()).toBe(404);
+    expect(response.headers()['content-type']).toContain('application/json');
+    expect(await response.json()).toMatchObject({ code: 'not_found' });
+  });
+});

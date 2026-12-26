@@ -1,0 +1,441 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-24T08:21:29.360078Z",
+  "title": "Design System: Ладно",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Cool Canvas",
+        "canonical": "#F4F6FA",
+        "tonalRamp": [
+          "oklch(15% 0.0057 264.53)",
+          "oklch(27% 0.0057 264.53)",
+          "oklch(38% 0.0057 264.53)",
+          "oklch(50% 0.0057 264.53)",
+          "oklch(61% 0.0057 264.53)",
+          "oklch(73% 0.0057 264.53)",
+          "oklch(84% 0.0057 264.53)",
+          "oklch(95% 0.0057 264.53)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "White Surface",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.88)",
+          "oklch(27% 0.0000 89.88)",
+          "oklch(38% 0.0000 89.88)",
+          "oklch(50% 0.0000 89.88)",
+          "oklch(61% 0.0000 89.88)",
+          "oklch(73% 0.0000 89.88)",
+          "oklch(84% 0.0000 89.88)",
+          "oklch(95% 0.0000 89.88)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Deep Slate",
+        "canonical": "#182132",
+        "tonalRamp": [
+          "oklch(15% 0.0351 262.63)",
+          "oklch(27% 0.0351 262.63)",
+          "oklch(38% 0.0351 262.63)",
+          "oklch(50% 0.0351 262.63)",
+          "oklch(61% 0.0351 262.63)",
+          "oklch(73% 0.0351 262.63)",
+          "oklch(84% 0.0351 262.63)",
+          "oklch(95% 0.0351 262.63)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Slate",
+        "canonical": "#596579",
+        "tonalRamp": [
+          "oklch(15% 0.0352 260.62)",
+          "oklch(27% 0.0352 260.62)",
+          "oklch(38% 0.0352 260.62)",
+          "oklch(50% 0.0352 260.62)",
+          "oklch(61% 0.0352 260.62)",
+          "oklch(73% 0.0352 260.62)",
+          "oklch(84% 0.0352 260.62)",
+          "oklch(95% 0.0352 260.62)"
+        ]
+      },
+      "green": {
+        "role": "primary",
+        "displayName": "Action Blue",
+        "canonical": "#2459DA",
+        "tonalRamp": [
+          "oklch(15% 0.2056 263.70)",
+          "oklch(27% 0.2056 263.70)",
+          "oklch(38% 0.2056 263.70)",
+          "oklch(50% 0.2056 263.70)",
+          "oklch(61% 0.2056 263.70)",
+          "oklch(73% 0.2056 263.70)",
+          "oklch(84% 0.2056 263.70)",
+          "oklch(95% 0.2056 263.70)"
+        ]
+      },
+      "pink": {
+        "role": "secondary",
+        "displayName": "Gratitude Pink",
+        "canonical": "#D96087",
+        "tonalRamp": [
+          "oklch(15% 0.1561 2.21)",
+          "oklch(27% 0.1561 2.21)",
+          "oklch(38% 0.1561 2.21)",
+          "oklch(50% 0.1561 2.21)",
+          "oklch(61% 0.1561 2.21)",
+          "oklch(73% 0.1561 2.21)",
+          "oklch(84% 0.1561 2.21)",
+          "oklch(95% 0.1561 2.21)"
+        ]
+      },
+      "terracotta": {
+        "role": "tertiary",
+        "displayName": "Support Amber",
+        "canonical": "#975108",
+        "tonalRamp": [
+          "oklch(15% 0.1191 57.58)",
+          "oklch(27% 0.1191 57.58)",
+          "oklch(38% 0.1191 57.58)",
+          "oklch(50% 0.1191 57.58)",
+          "oklch(61% 0.1191 57.58)",
+          "oklch(73% 0.1191 57.58)",
+          "oklch(84% 0.1191 57.58)",
+          "oklch(95% 0.1191 57.58)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Cool Divider",
+        "canonical": "#DFE5EF",
+        "tonalRamp": [
+          "oklch(15% 0.0150 260.73)",
+          "oklch(27% 0.0150 260.73)",
+          "oklch(38% 0.0150 260.73)",
+          "oklch(50% 0.0150 260.73)",
+          "oklch(61% 0.0150 260.73)",
+          "oklch(73% 0.0150 260.73)",
+          "oklch(84% 0.0150 260.73)",
+          "oklch(95% 0.0150 260.73)"
+        ]
+      },
+      "error": {
+        "role": "error",
+        "displayName": "Error Red",
+        "canonical": "#B42318",
+        "tonalRamp": [
+          "oklch(15% 0.1821 29.51)",
+          "oklch(27% 0.1821 29.51)",
+          "oklch(38% 0.1821 29.51)",
+          "oklch(50% 0.1821 29.51)",
+          "oklch(61% 0.1821 29.51)",
+          "oklch(73% 0.1821 29.51)",
+          "oklch(84% 0.1821 29.51)",
+          "oklch(95% 0.1821 29.51)"
+        ]
+      },
+      "action-soft": {
+        "role": "primary",
+        "displayName": "Action Tint",
+        "canonical": "#E9EFFF",
+        "tonalRamp": [
+          "oklch(15% 0.0225 269.44)",
+          "oklch(27% 0.0225 269.44)",
+          "oklch(38% 0.0225 269.44)",
+          "oklch(50% 0.0225 269.44)",
+          "oklch(61% 0.0225 269.44)",
+          "oklch(73% 0.0225 269.44)",
+          "oklch(84% 0.0225 269.44)",
+          "oklch(95% 0.0225 269.44)"
+        ]
+      },
+      "action-hover": {
+        "role": "primary",
+        "displayName": "Action Hover",
+        "canonical": "#DFE8FF",
+        "tonalRamp": [
+          "oklch(15% 0.0327 268.67)",
+          "oklch(27% 0.0327 268.67)",
+          "oklch(38% 0.0327 268.67)",
+          "oklch(50% 0.0327 268.67)",
+          "oklch(61% 0.0327 268.67)",
+          "oklch(73% 0.0327 268.67)",
+          "oklch(84% 0.0327 268.67)",
+          "oklch(95% 0.0327 268.67)"
+        ]
+      },
+      "action-pressed": {
+        "role": "primary",
+        "displayName": "Action Pressed",
+        "canonical": "#D3DFFF",
+        "tonalRamp": [
+          "oklch(15% 0.0458 269.18)",
+          "oklch(27% 0.0458 269.18)",
+          "oklch(38% 0.0458 269.18)",
+          "oklch(50% 0.0458 269.18)",
+          "oklch(61% 0.0458 269.18)",
+          "oklch(73% 0.0458 269.18)",
+          "oklch(84% 0.0458 269.18)",
+          "oklch(95% 0.0458 269.18)"
+        ]
+      },
+      "action-ink": {
+        "role": "primary",
+        "displayName": "Action Ink",
+        "canonical": "#244BA8",
+        "tonalRamp": [
+          "oklch(15% 0.1564 263.92)",
+          "oklch(27% 0.1564 263.92)",
+          "oklch(38% 0.1564 263.92)",
+          "oklch(50% 0.1564 263.92)",
+          "oklch(61% 0.1564 263.92)",
+          "oklch(73% 0.1564 263.92)",
+          "oklch(84% 0.1564 263.92)",
+          "oklch(95% 0.1564 263.92)"
+        ]
+      },
+      "gratitude-soft": {
+        "role": "secondary",
+        "displayName": "Gratitude Tint",
+        "canonical": "#FBEAF0",
+        "tonalRamp": [
+          "oklch(15% 0.0200 353.99)",
+          "oklch(27% 0.0200 353.99)",
+          "oklch(38% 0.0200 353.99)",
+          "oklch(50% 0.0200 353.99)",
+          "oklch(61% 0.0200 353.99)",
+          "oklch(73% 0.0200 353.99)",
+          "oklch(84% 0.0200 353.99)",
+          "oklch(95% 0.0200 353.99)"
+        ]
+      },
+      "gratitude-ink": {
+        "role": "secondary",
+        "displayName": "Gratitude Ink",
+        "canonical": "#922A4C",
+        "tonalRamp": [
+          "oklch(15% 0.1409 4.88)",
+          "oklch(27% 0.1409 4.88)",
+          "oklch(38% 0.1409 4.88)",
+          "oklch(50% 0.1409 4.88)",
+          "oklch(61% 0.1409 4.88)",
+          "oklch(73% 0.1409 4.88)",
+          "oklch(84% 0.1409 4.88)",
+          "oklch(95% 0.1409 4.88)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Screen Title",
+        "purpose": "Screen titles in Inter."
+      },
+      "headline": {
+        "displayName": "Section Heading",
+        "purpose": "Section and grouped-card headings."
+      },
+      "body": {
+        "displayName": "Operating Body",
+        "purpose": "Actions, forms, explanations, and values."
+      },
+      "label": {
+        "displayName": "Control Label",
+        "purpose": "Field labels, buttons, and compact controls."
+      },
+      "meta": {
+        "displayName": "Supporting Context",
+        "purpose": "Units, time, and compact supporting context."
+      }
+    },
+    "shadows": [
+      {
+        "name": "navigation-lift",
+        "value": "0 -4px 20px rgba(24, 33, 50, 0.04)",
+        "purpose": "Fixed bottom navigation."
+      },
+      {
+        "name": "action-lift",
+        "value": "0 8px 22px rgba(36, 89, 218, 0.22)",
+        "purpose": "Floating add action."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state",
+        "value": "140ms ease-out",
+        "purpose": "Quick-action backgrounds and reaction press feedback; disabled under reduced motion."
+      },
+      {
+        "name": "completion-arrive",
+        "value": "280ms cubic-bezier(.2,0,0,1)",
+        "purpose": "Server-confirmed completion surface arrival; disabled under reduced motion."
+      },
+      {
+        "name": "completion-check",
+        "value": "360ms cubic-bezier(.16,1,.3,1)",
+        "purpose": "Server-confirmed check animation; disabled under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "minimum",
+        "value": "320px"
+      },
+      {
+        "name": "compact-grid",
+        "value": "340px"
+      },
+      {
+        "name": "compact-progress",
+        "value": "600px"
+      },
+      {
+        "name": "columns",
+        "value": "768px"
+      },
+      {
+        "name": "sidebar",
+        "value": "1024px"
+      },
+      {
+        "name": "content-cap",
+        "value": "1200px"
+      },
+      {
+        "name": "verification-maximum",
+        "value": "1440px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Principal confirmation or completion action.",
+      "html": "<button class=\"ds-btn-primary\">Сохранить</button>",
+      "css": ".ds-btn-primary{min-height:48px;padding:12px 16px;border:0;border-radius:12px;background:var(--green,#2459DA);color:#fff;font:600 14px/1.45 Inter,sans-serif;cursor:pointer}.ds-btn-primary:hover{filter:brightness(.92)}.ds-btn-primary:active{filter:brightness(.88)}.ds-btn-primary:focus-visible{outline:3px solid var(--green,#2459DA);outline-offset:3px}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Standard labeled field for names, amounts, and descriptions.",
+      "html": "<label class=\"ds-field\"><span>Название</span><input value=\"Полить цветы\" aria-label=\"Название\"></label>",
+      "css": ".ds-field{display:grid;gap:6px;color:var(--ink,#182132);font:600 14px/1.45 Inter,sans-serif}.ds-field input{min-height:48px;padding:10px 12px;border:1px solid var(--line,#DFE5EF);border-radius:12px;background:var(--surface,#FFFFFF);color:var(--ink,#182132);font:400 16px/1.48 Inter,sans-serif}.ds-field input:hover{border-color:var(--muted,#596579)}.ds-field input:focus-visible{outline:3px solid var(--green,#2459DA);outline-offset:3px}"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Compact category or state filter with an explicit pressed state.",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"true\">Сегодня</button>",
+      "css": ".ds-chip{min-height:44px;padding:9px 13px;border:1px solid var(--green,#2459DA);border-radius:999px;background:var(--green,#2459DA);color:#fff;font:600 14px/1.45 Inter,sans-serif;cursor:pointer}.ds-chip:hover{filter:brightness(.94)}.ds-chip:focus-visible{outline:3px solid var(--green,#2459DA);outline-offset:3px}"
+    },
+    {
+      "name": "White Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Flat work surface with a cool border.",
+      "html": "<article class=\"ds-card\"><h3>На сегодня</h3><p>Три дела ждут отметки</p></article>",
+      "css": ".ds-card{padding:16px;border-radius:16px;background:var(--surface,#FFFFFF);color:var(--ink,#182132);border:1px solid var(--line,#DFE5EF);font:400 16px/1.48 Inter,sans-serif}.ds-card h3{margin:0 0 8px;font:600 19px/1.3 Inter,sans-serif}.ds-card p{margin:0;color:var(--muted,#596579)}.ds-card:focus-within{outline:3px solid var(--green,#2459DA);outline-offset:3px}"
+    },
+    {
+      "name": "Quick Action Card",
+      "kind": "custom",
+      "refersTo": "quick-action",
+      "description": "Frequent action with separate completion and details controls.",
+      "html": "<article class=\"ds-quick\"><button class=\"ds-quick-main\"><strong>Полить цветы</strong><span>1 раз · делает Тимофей</span></button><button class=\"ds-quick-detail\" aria-label=\"Подробности\">•••</button></article>",
+      "css": ".ds-quick{position:relative;min-height:136px;overflow:hidden;border-radius:16px;background:#e9efff}.ds-quick-main{width:100%;min-height:136px;padding:24px 42px 16px 16px;border:0;background:transparent;color:var(--ink,#182132);text-align:left;cursor:pointer}.ds-quick-main strong,.ds-quick-main span{display:block;font-family:Inter,sans-serif}.ds-quick-main strong{margin-bottom:8px;font-size:16px}.ds-quick-main span{color:#425b91;font-size:13px}.ds-quick-detail{position:absolute;top:7px;right:7px;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--green,#2459da)}.ds-quick:hover{background:#dfe8ff}.ds-quick-main:active{background:#d3dfff}.ds-quick button:focus-visible{outline:3px solid var(--green,#2459da);outline-offset:-3px}@media(prefers-reduced-motion:no-preference){.ds-quick{transition:background-color 140ms ease-out}}"
+    },
+    {
+      "name": "Bottom Navigation",
+      "kind": "nav",
+      "refersTo": "button-secondary",
+      "description": "Five labeled destinations with explicit active state.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-active\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><path d=\"m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z\"/></svg><span>Сегодня</span></a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><path d=\"m5 12 4 4L19 6\"/></svg><span>Дела</span></a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg><span>Покупки</span></a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3v9h9\"/></svg><span>Вклад</span></a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><path d=\"M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z\"/></svg><span>Мы</span></a></nav>",
+      "css": ".ds-nav{display:grid;grid-template-columns:repeat(5,1fr);padding:7px 4px;border-top:1px solid var(--line,#DFE5EF);background:#fff;box-shadow:0 -4px 20px rgba(24,33,50,.04)}.ds-nav-item{min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:13px;color:var(--muted,#596579);font:400 13px/1.2 Inter,sans-serif;text-decoration:none}.ds-nav-item:hover{background:#E9EFFF}.ds-nav-item.ds-active{background:#E9EFFF;color:var(--green,#2459DA);font-weight:600}.ds-nav-item:focus-visible{outline:3px solid var(--green,#2459DA)}"
+    },
+    {
+      "name": "Contribution Bar",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Named two-part share with exact values and coverage outside the bar.",
+      "html": "<figure class=\"ds-contribution\"><div class=\"ds-contribution-names\"><strong>Тимофей · 54%</strong><strong>Партнёр · 46%</strong></div><div class=\"ds-contribution-bar\"><span style=\"width:54%\"></span><span style=\"width:46%\"></span></div><figcaption>Покрытие: 18 из 21 действия</figcaption></figure>",
+      "css": ".ds-contribution{margin:0;color:var(--ink,#182132);font:400 16px/1.48 Inter,sans-serif}.ds-contribution-names{display:flex;justify-content:space-between;gap:16px;margin-bottom:6px;font-variant-numeric:tabular-nums}.ds-contribution-names strong:last-child{text-align:right}.ds-contribution-bar{display:flex;height:16px;overflow:hidden;border-radius:9px;background:var(--line,#DFE5EF)}.ds-contribution-bar span:first-child{background:var(--green,#2459DA)}.ds-contribution-bar span:last-child{background:var(--pink,#D96087)}.ds-contribution figcaption{margin-top:10px;color:var(--muted,#596579);font-size:14px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary navigation or supporting action.",
+      "html": "<button class=\"ds-btn-secondary\">Все действия</button>",
+      "css": ".ds-btn-secondary{min-height:44px;padding:10px 14px;border:0;border-radius:12px;background:var(--surface,#fff);color:var(--green,#2459da);font:600 14px/1.45 Inter,sans-serif;cursor:pointer}.ds-btn-secondary:hover{background:#e9efff}.ds-btn-secondary:active{background:#d3dfff}.ds-btn-secondary:focus-visible{outline:3px solid var(--green,#2459da);outline-offset:3px}"
+    },
+    {
+      "name": "Unread Gratitude",
+      "kind": "custom",
+      "refersTo": "gratitude-preview",
+      "description": "Show only when incoming gratitude is unread. Names and action title provide context.",
+      "html": "<a class=\"ds-thanks\" href=\"#\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><path d=\"M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z\"/></svg><span><strong>Вашу заботу заметили</strong><small>Полина · «Полить цветы»</small></span><b>1</b></a>",
+      "css": ".ds-thanks{display:flex;align-items:center;gap:12px;padding:16px;border-radius:14px;background:#fbeaf0;color:#922a4c;text-decoration:none;font:400 14px/1.48 Inter,sans-serif}.ds-thanks>span{flex:1;min-width:0}.ds-thanks strong,.ds-thanks small{display:block}.ds-thanks small{font-size:13px;margin-top:3px;overflow-wrap:anywhere}.ds-thanks>b{display:grid;place-items:center;min-width:25px;height:25px;border-radius:50%;background:#922a4c;color:#fff;font-size:12px}.ds-thanks:hover{text-decoration:underline}.ds-thanks:focus-visible{outline:3px solid var(--green,#2459da);outline-offset:3px}"
+    },
+    {
+      "name": "Personal Week Strip",
+      "kind": "custom",
+      "description": "Compact personal progress; a completed day requires actual contribution. Illustrative data only.",
+      "html": "<section class=\"ds-rhythm\" aria-label=\"Мой ритм\"><div><strong>3 дня подряд</strong><p>Сегодня уже есть повод гордиться собой</p></div><div class=\"ds-week\"><span aria-label=\"ср: нет отметок\">ср<i class=\"ds-day\">18</i></span><span aria-label=\"чт: нет отметок\">чт<i class=\"ds-day\">19</i></span><span aria-label=\"пт: нет отметок\">пт<i class=\"ds-day\">20</i></span><span aria-label=\"сб: нет отметок\">сб<i class=\"ds-day\">21</i></span><span aria-label=\"вс: выполнено\">вс<i class=\"ds-done\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"m5 12 4 4L19 6\"/></svg></i></span><span aria-label=\"пн: выполнено\">пн<i class=\"ds-done\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"m5 12 4 4L19 6\"/></svg></i></span><span aria-label=\"вт: выполнено\">вт<i class=\"ds-done\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"m5 12 4 4L19 6\"/></svg></i></span></div><a href=\"#\">Достижения · 2 / 6</a></section>",
+      "css": ".ds-rhythm{display:flex;align-items:center;flex-wrap:wrap;gap:18px;padding:18px 0;border-block:1px solid var(--line,#dfe5ef);color:var(--ink,#182132);font:400 16px/1.48 Inter,sans-serif}.ds-rhythm p{margin:3px 0 0;font-size:12px;color:var(--muted,#596579)}.ds-week{display:flex;gap:7px}.ds-week>span{display:grid;justify-items:center;gap:6px;font-size:11px;color:var(--muted,#596579)}.ds-week i{width:28px;height:28px;border:1px solid var(--line,#dfe5ef);display:grid;place-items:center;border-radius:50%;font-style:normal}.ds-week .ds-done{background:var(--green,#2459da);color:#fff;border-color:var(--green,#2459da)}.ds-rhythm a{display:flex;align-items:center;min-height:44px;color:var(--green,#2459da);font-size:13px;text-decoration:none}.ds-rhythm a:hover{text-decoration:underline}.ds-rhythm a:focus-visible{outline:3px solid var(--green,#2459da);outline-offset:3px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Общие дела, ясный ритм",
+    "overview": "Ладно is a modern Operate interface for two partners managing household actions. Cool gray backgrounds, white work surfaces, clear blue actions, and concise Inter typography make frequent tasks easy to scan and complete. Pink gives gratitude a recognizable place without turning the application into a decorative notebook.\n\nThe fixed light theme emphasizes explicit people, actions, and outcomes. A personal daily streak and six achievements recognize participation; gratitude remains visible as a feed with unread state. These signals support regular use without ranking the partners or changing contribution percentages.\n\nThe user-requested redesign replaces the previous warm paper, serif, and handwritten direction. It uses straight aligned layouts, restrained borders, and short feedback tied to confirmed server results.",
+    "keyCharacteristics": [
+      "Cool gray canvas and white surfaces with fine borders.",
+      "Blue for action, navigation, focus, and personal progress; pink for gratitude.",
+      "Inter throughout, including titles, numbers, and brief supporting copy.",
+      "Named performers and senders, with color serving only as a supporting cue.",
+      "Compact personal progress and a dedicated gratitude feed."
+    ],
+    "rules": [
+      {
+        "name": "The Named People Rule",
+        "body": "Participant and reaction colors always appear with names or explicit labels; color never identifies a better contribution.",
+        "section": "colors"
+      },
+      {
+        "name": "The Readable Gratitude Rule",
+        "body": "Pink tint surfaces use dark gratitude text; white text is reserved for a sufficiently dark solid control or badge.",
+        "section": "colors"
+      },
+      {
+        "name": "The Flat Surface Rule",
+        "body": "Use borders and tonal separation for content; reserve shadows for floating or fixed controls.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do source the brand palette from `config/brand.json`, including themed portal content.",
+      "Do use Inter throughout and cool gray, white, blue, and pink according to their semantic roles.",
+      "Do show actual performer names and gratitude sender names.",
+      "Do keep frequent completion easy to reach and progress compact.",
+      "Do show unread gratitude only when it exists, with an explicit read action.",
+      "Do confirm success only after the server accepts the action and honor reduced motion.",
+      "Do preserve independent rating perspectives, coverage explanations, and historical records."
+    ],
+    "donts": [
+      "Don't reintroduce the warm notebook palette, serif headings, handwritten notes, paper textures, or rotated decoration.",
+      "Don't turn streaks or achievements into partner rankings, debt, fairness scores, or a compulsory 50/50 target.",
+      "Don't let gratitude or achievements alter base contribution percentages.",
+      "Don't show technical IDs, database versions, transaction states, or idempotency keys in product flows.",
+      "Don't fabricate percentages, completed days, unread counts, or achievement progress.",
+      "Don't require hover or swipe for an essential action, or let fixed navigation cover the final row."
+    ]
+  }
+}
