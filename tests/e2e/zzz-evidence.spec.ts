@@ -48,7 +48,9 @@ test('конфликт версии сохраняет черновик, а ис
   await pageA.emulateMedia({ reducedMotion: 'reduce' });
   await pageA.goto('/today');
   await expect(pageA.getByRole('button', { name: /^Отметить:/ })).toHaveCount(4);
-  for (const title of favoriteTitles) await expect(pageA.getByText(title, { exact: true })).toBeVisible();
+  for (const title of favoriteTitles) {
+    await expect(pageA.getByRole('button', { name: `Отметить: ${title}` })).toBeVisible();
+  }
   await expect(pageA.getByText(`Выполняет ${me.user.name}`).first()).toBeVisible();
   await pageA.evaluate(() => document.fonts.ready);
   await pageA.screenshot({ path: '.impeccable/review/e2e-home-390.png', fullPage: true });

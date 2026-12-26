@@ -1,5 +1,6 @@
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import axe from 'axe-core';
+import { baseURL } from './origin';
 
 export const accountA = { name: 'Полина', login: 'polina-e2e', password: 'correct horse battery' };
 export const accountB = { name: 'Тимофей', login: 'timofey-e2e', password: 'another correct horse' };
@@ -61,7 +62,7 @@ export async function api<T>(context: BrowserContext, path: string, options: {
   const method = options.method ?? 'GET';
   const headers: Record<string, string> = {};
   if (method !== 'GET') {
-    headers.Origin = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173';
+    headers.Origin = baseURL;
     headers['X-CSRF-Token'] = await csrf(context);
   }
   const response = await context.request.fetch(`/api${path}`, {

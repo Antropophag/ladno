@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { baseURL } from './origin';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { accountB, api, expectAccessibleControls, setupHousehold, twoContexts } from './helpers';
 
@@ -249,7 +250,7 @@ test.describe.serial('два независимых пользователя', (
     await expect.poll(async () => (await api<any>(contextA, '/events')).total).toBe(1);
     const body = { expected_version: occurrence!.version, expected_preset_version: preset.version, use_defaults: true, intent: 'quick', idempotency_key: randomUUID() };
     const duplicate = await contextB.request.post(`/api/agenda/${preset.id}/${today}/complete`, {
-      data: body, headers: { Origin: 'http://127.0.0.1:4173', 'X-CSRF-Token': (await api<any>(contextB, '/auth/me')).csrf_token },
+      data: body, headers: { Origin: baseURL, 'X-CSRF-Token': (await api<any>(contextB, '/auth/me')).csrf_token },
     });
     expect([200, 409]).toContain(duplicate.status());
     expect((await api<any>(contextA, '/events')).total).toBe(1);
