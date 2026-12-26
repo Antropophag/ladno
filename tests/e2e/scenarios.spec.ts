@@ -279,7 +279,18 @@ test.describe.serial('два независимых пользователя', (
     });
     expect([200, 409]).toContain(duplicate.status());
     expect((await api<any>(contextA, '/events')).total).toBe(1);
-    await pageA.getByRole('button', { name: 'Отметить ещё раз', exact: true }).click();
+    // The agenda and report above the button reflow after the scheduled mark.
+    // Activate the focused control and verify the standalone POST before checking storage.
+    const again = pageA.getByRole('button', { name: 'Отметить ещё раз', exact: true });
+    await expect(again).toBeVisible();
+    await expect(again).toBeEnabled();
+    const [standalone] = await Promise.all([
+      pageA.waitForResponse(response => response.request().method() === 'POST'
+        && new URL(response.url()).pathname === '/api/events'
+        && response.request().postDataJSON().intent === 'standalone'),
+      again.press('Enter'),
+    ]);
+    expect(standalone.ok()).toBe(true);
     await expect.poll(() => api(contextA, `/events?preset_id=${preset.id}`)).toMatchObject({
       total: 2,
       items: expect.arrayContaining([
