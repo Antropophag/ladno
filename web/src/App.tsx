@@ -83,12 +83,14 @@ import Contribution from "./features/Contribution";
 import { periodBounds, shiftDay } from "./features/periods";
 import { openTodayTasks, todayTaskWindow, type AgendaItem } from "./features/todayTasks";
 import StarterPicker from "./features/StarterPicker";
+import { allocationLabel, PresetActions, usePresetActions, useQuickMark } from "./features/PresetActions";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import AllocationPicker, {
   BeneficiaryPicker,
   normalizeAllocation,
   type AllocationValue,
 } from "./features/AllocationPicker";
+import PartnerInvitation from "./features/PartnerInvitation";
 import ProfileSettings from "./features/ProfileSettings";
 import FavoriteOrder from "./features/FavoriteOrder";
 import { RatingBlock } from "./features/RatingBlock";
@@ -323,7 +325,7 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
     }
     return withUpdate(<Login resume={drafts.pending ? resume : undefined} />);
   }
-  if (routeLocation.pathname.startsWith("/join")) return withUpdate(<Join />);
+  if (routeLocation.pathname.startsWith("/join")) return withUpdate(<Join key={routeLocation.hash} />);
   if (me.isLoading) return withUpdate(<Loading />);
   if (!me.data) return withUpdate(<Login />);
   return (
@@ -424,7 +426,7 @@ function Login({ resume }: { resume?: (path: string) => void }) {
     },
   });
   return (
-    <AuthFrame note={brand.description}>
+    <AuthFrame note="Вход">
       <form
         className="form"
         onSubmit={(e) => {
@@ -464,20 +466,30 @@ function Login({ resume }: { resume?: (path: string) => void }) {
   );
 }
 function Join() {
-  const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+  const token = new URLSearchParams(location.hash.slice(1)).get("token")?.trim();
   const [form, setForm] = useState({
     token,
     name: "",
     login: "",
     password: "",
   });
-  const m = useMutation({
+  const m = useMutation<unknown, ApiError>({
     mutationFn: () =>
       api("/invitations/accept", { method: "POST", body: json(form) }),
     onSuccess: () => location.assign("/today"),
   });
+  const code = m.error?.code;
+  if (!token || code === "invite_invalid" || code === "household_full") {
+    return (
+      <AuthFrame note={!token ? "Ссылка неполная" : getError(m.error)}>
+        {code !== "household_full" && <p>Попросите партнёра создать новую ссылку в разделе «Мы».</p>}
+        <p>Уже есть аккаунт?</p>
+        <Button component={NavLink} to="/login" fullWidth>Войти</Button>
+      </AuthFrame>
+    );
+  }
   return (
-    <AuthFrame note="Вас ждут в общем пространстве">
+    <AuthFrame note="Присоединиться к пространству">
       <form
         className="form"
         onSubmit={(e) => {
@@ -485,9 +497,6 @@ function Join() {
           m.mutate();
         }}
       >
-        {!token && (
-          <div className="error">В ссылке нет токена приглашения.</div>
-        )}
         <TextInput
           required
           label="Ваше имя"
@@ -503,14 +512,17 @@ function Join() {
         <PasswordInput
           required
           minLength={12}
+          maxLength={256}
           label="Пароль"
+          description="Не меньше 12 символов"
+          autoComplete="new-password"
           value={form.password}
           onChange={(e) =>
             setForm({ ...form, password: e.currentTarget.value })
           }
         />
         {m.isError && <ErrorBox error={m.error} />}
-        <Button type="submit" size="lg" disabled={!token} loading={m.isPending}>
+        <Button type="submit" size="lg" loading={m.isPending}>
           Присоединиться
         </Button>
       </form>
@@ -528,7 +540,7 @@ function AuthFrame({
     <main className="auth">
       <div className="authBox">
         <div className="authLogo">{brand.displayName}</div>
-        <div className="authNote">{note}</div>
+        <h1 className="authNote">{note}</h1>
         <div className="paper">{children}</div>
       </div>
     </main>
@@ -600,28 +612,9 @@ function nextDate(value: string) {
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
-function allocationLabel(p: Preset, me: Me) {
-  const value = normalizeAllocation(p.default_allocations);
-  const verb = p.kind === "finance" ? "Финансирует" : "Выполняет";
-  if (value === "recorder") return `${verb} ${me.user.name}`;
-  const mine = value.find((x) => x.user_id === me.user.id)?.share_bps ?? 0;
-  const partner = me.partner
-    ? (value.find((x) => x.user_id === me.partner!.id)?.share_bps ?? 0)
-    : 0;
-  if (mine === 10000) return `${verb} ${me.user.name}`;
-  if (partner === 10000 && me.partner) return `${verb} ${me.partner.name}`;
-  if (mine === 5000 && partner === 5000) return "Вместе 50/50";
-  if (mine !== 10000 && me.partner)
-    return `Вместе ${mine / 100}/${partner / 100}`;
-  return `${verb} ${me.user.name}`;
-}
 function Today({ me }: { me: Me }) {
   const nav = useNavigate();
-  const quickKeys = useRef(new Map<string, string>());
-  const [lastQuick, setLastQuick] = useState<{
-    event: EventItem;
-    preset: Preset;
-  } | null>(null);
+  const { quick, lastQuick, undoQuick } = useQuickMark();
   const presets = useQuery({
     queryKey: ["presets", "favorites"],
     queryFn: () => allPages<Preset>("/presets"),
@@ -636,40 +629,6 @@ function Today({ me }: { me: Me }) {
     queryFn: () => api<List<AgendaItem>>(`/agenda?from=${range.from}&to=${range.to}`),
   });
   const planned = useQuery({ queryKey: ["tasks", "today"], queryFn: () => allPages<Task>("/tasks") });
-  const inv = useInvalidate(qk.events, qk.tasks, ["agenda"], ["report"]);
-  const quick = useMutation({
-    mutationFn: ({ preset, intent }: { preset: Preset; intent: "quick" | "standalone" }) => {
-      const key = `${preset.id}:${intent}`;
-      const idempotencyKey = quickKeys.current.get(key) || uuid();
-      quickKeys.current.set(key, idempotencyKey);
-      return api<EventItem>(`/events`, {
-        method: "POST",
-        body: json({
-          preset_id: preset.id,
-          expected_preset_version: preset.version,
-          use_defaults: true,
-          intent,
-          idempotency_key: idempotencyKey,
-        }),
-      });
-    },
-    onSuccess: (event, { preset, intent }) => {
-      quickKeys.current.delete(`${preset.id}:${intent}`);
-      setLastQuick({ event, preset });
-      inv();
-    },
-  });
-  const undoQuick = useMutation({
-    mutationFn: () =>
-      api(`/events/${lastQuick!.event.id}/cancel`, {
-        method: "POST",
-        body: json({ expected_version: lastQuick!.event.version }),
-      }),
-    onSuccess: () => {
-      setLastQuick(null);
-      inv();
-    },
-  });
   const fav = (presets.data?.items || [])
     .filter((p) => p.favorite)
     .sort(
@@ -733,6 +692,8 @@ function Today({ me }: { me: Me }) {
           >
             {presets.isLoading ? (
               <Loading />
+            ) : presets.isError ? (
+              <ErrorBox error={presets.error} />
             ) : fav.length ? (
               <div className="quickGrid">
                 {fav.map((p) => (
@@ -751,11 +712,7 @@ function Today({ me }: { me: Me }) {
                           <> · {money(p.amount_minor)}</>
                         )}
                       </div>
-                      {allocationLabel(p, me) && (
-                        <div className="quickMeta">
-                          {allocationLabel(p, me)}
-                        </div>
-                      )}
+                      <div className="quickMeta">{allocationLabel(p, me)}</div>
                     </button>
                     <button
                       className="detailBtn"
@@ -768,15 +725,15 @@ function Today({ me }: { me: Me }) {
                   </div>
                 ))}
               </div>
-            ) : (
-              <>
-                <Empty
-                  title="Здесь будут частые действия"
-                  text="Добавьте сохранённое действие и отметьте его избранным."
-                />
-                <StarterPicker />
-              </>
-            )}
+            ) : presets.data?.items.length ? (
+              <div className="paper">
+                <p>Выберите до четырёх дел для быстрой отметки. Ваш выбор виден только вам.</p>
+                <Button component={NavLink} to="/tasks?tab=presets" fullWidth>
+                  Выбрать из общих действий
+                </Button>
+              </div>
+            ) : null}
+            {presets.data && <StarterPicker presets={presets.data.items} me={me} />}
             {quick.isError && (
               <div className="form">
                 <ErrorBox error={quick.error} />
@@ -1298,6 +1255,7 @@ function Tasks({ me }: { me: Me }) {
     queryFn: () =>
       api<List<AgendaItem>>(`/agenda?from=${agendaFrom}&to=${agendaTo}`),
   });
+  const presetActions = usePresetActions(presets.data?.items ?? []);
   const [taskOpen, taskCtl] = useDisclosure(!!draft);
   return (
     <>
@@ -1415,8 +1373,13 @@ function Tasks({ me }: { me: Me }) {
             ))}
           </div>
           <Section title="Ваши действия">
-            {presets.data?.items?.length ? (
+            {presets.isLoading ? (
+              <Loading />
+            ) : presets.isError ? (
+              <ErrorBox error={presets.error} />
+            ) : presets.data?.items.length ? (
               <div className="paper list">
+                {presetFilter !== "archive" && <div className="meta">На «Сегодня» можно закрепить до четырёх дел. Это ваш личный выбор.</div>}
                 {presets.data.items
                   .filter((p) =>
                     p.title.toLowerCase().includes(search.toLowerCase()),
@@ -1439,6 +1402,7 @@ function Tasks({ me }: { me: Me }) {
                             ? `Вес ${p.active_agreed_weight}`
                             : "Без общего веса"}
                         </div>
+                        {!p.archived_at && <PresetActions preset={p} me={me} actions={presetActions} />}
                       </div>
                       <ActionIcon
                         variant="subtle"
@@ -1457,7 +1421,7 @@ function Tasks({ me }: { me: Me }) {
                 text="Создайте первое, чтобы отмечать его одним нажатием."
               />
             )}
-            {!presets.data?.items?.length && <StarterPicker />}
+            {presets.data && <StarterPicker presets={presets.data.items} me={me} />}
           </Section>
           <Button
             className="fab"
@@ -2835,7 +2799,6 @@ function EventDetail({ me }: { me: Me }) {
 }
 
 function Us({ me }: { me: Me }) {
-  const [invite, setInvite] = useState("");
   const [pwOpen, pwCtl] = useDisclosure(false);
   const [catOpen, catCtl] = useDisclosure(false);
   const [houseOpen, houseCtl] = useDisclosure(false);
@@ -2856,15 +2819,6 @@ function Us({ me }: { me: Me }) {
   const proposals = (presets.data?.items || [])
     .filter((p) => p.pending_proposal)
     .map((p) => ({ ...p.pending_proposal!, preset: p }));
-  const createInvite = useMutation({
-    mutationFn: () =>
-      api<{ url?: string; token?: string }>("/invitations", {
-        method: "POST",
-        body: "{}",
-      }),
-    onSuccess: (d) =>
-      setInvite(d.url || `${location.origin}/join#token=${d.token}`),
-  });
   const drafts = useContext(SessionDraftContext);
   const logout = useMutation({
     onMutate: () => drafts?.clear(),
@@ -2918,44 +2872,19 @@ function Us({ me }: { me: Me }) {
           Изменить название пространства
         </Button>
       </div>
-      <Section title="Личные настройки">
-        <ProfileSettings me={me} />
-      </Section>
-      <Section title="Быстрые отметки">
-        <FavoriteOrder />
-      </Section>
       {!me.partner && (
         <Section title="Пригласить партнёра">
-          <div className="paper form">
-            {invite ? (
-              <>
-                <TextInput
-                  readOnly
-                  label="Ссылка действует 48 часов"
-                  value={invite}
-                />
-                <Button
-                  variant="light"
-                  onClick={() => navigator.clipboard.writeText(invite)}
-                >
-                  Скопировать ссылку
-                </Button>
-              </>
-            ) : (
-              <Button
-                onClick={() => createInvite.mutate()}
-                loading={createInvite.isPending}
-              >
-                Создать приглашение
-              </Button>
-            )}
-          </div>
+          <PartnerInvitation />
         </Section>
       )}
       <Section
-        title={`Ожидают решения${proposals.length ? ` · ${proposals.length}` : ""}`}
+        title={`На решение${proposals.length ? ` · ${proposals.length}` : ""}`}
       >
-        {proposals.length ? (
+        {presets.isLoading ? (
+          <Loading />
+        ) : presets.isError ? (
+          <ErrorBox error={presets.error} />
+        ) : proposals.length ? (
           <div className="paper list">
             {proposals.map((p) => (
               <ProposalRow key={p.id} proposal={p} me={me} />
@@ -2967,6 +2896,12 @@ function Us({ me }: { me: Me }) {
             text="Новые предложения общего веса появятся здесь."
           />
         )}
+      </Section>
+      <Section title="Личные настройки">
+        <ProfileSettings me={me} />
+      </Section>
+      <Section title="Быстрые отметки">
+        <FavoriteOrder />
       </Section>
       <Section title="Не хватает оценок">
         {(presets.data?.items || []).filter(
