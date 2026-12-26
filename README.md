@@ -83,19 +83,19 @@ Vite проксирует `/api` на сервер. Swagger/OpenAPI: `/docs` и 
 
 [Ревью MVP и план выпуска](docs/REVIEW.md) · [Аудит интерфейса](docs/PRODUCT_AUDIT.md) · [Бэклог](https://github.com/Antropophag/ladno/issues)
 
-Источник CI — `qg.yaml`. После изменений выполните `uvx --from quality-graph-cli==0.2.20 --with quality-graph-github==0.2.20 qg generate`, затем ту же команду с `validate` вместо `generate`. Добавляйте в коммит сгенерированные workflows и манифест вместе. Для PR обязательны проверка генерации, статический анализ, аудит зависимостей, Gitleaks, Docker, серверные и клиентские тесты, две группы Playwright и [мобильная пара Chromium + WebKit](docs/MOBILE_CHECK.md).
+Источник CI — `qg.yaml`. После изменений выполните `uvx --from quality-graph-cli==0.2.20 --with quality-graph-github==0.2.20 qg generate`, затем ту же команду с `validate` вместо `generate`. Добавляйте в коммит сгенерированные workflows и манифест вместе. Для PR обязательны проверка генерации, статический анализ, аудит зависимостей, Gitleaks, Docker, серверные и клиентские тесты, три группы Playwright и [мобильная пара Chromium + WebKit](docs/MOBILE_CHECK.md).
 
 ```sh
 cd server && uv run --extra test pytest
 cd ../web && npm ci && npm run test && npm run build
 cd .. && npm ci && npx playwright install chromium webkit
-# Раздельные запуски как в CI: каждый поднимает свой сервер с новым лимитом входов.
+# Как в CI: отдельно Chromium, WebKit и расширенные сценарии.
 unset E2E_BASE_URL
-extended='zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
-npm run test:e2e -- --grep-invert "$extended"
-npm run test:e2e -- --grep "$extended"
+npm run test:e2e
 npm run test:mobile
 ```
+
+Каждая группа запускает свой сервер с чистой БД и отдельным лимитом входов. Для одной проверки укажите движок и фильтр, например `npm run test:e2e -- --project=webkit --grep 'F —'`. Без `--project` фильтр выполняется отдельно в каждом движке. Не направляйте сценарии создания семьи на действующий сервер.
 
 Точный перечень действительно выполненных проверок, результаты и ограничения находятся в [docs/TEST_REPORT.md](docs/TEST_REPORT.md). Браузерная эмуляция не подтверждает установку PWA и работу настоящей экранной клавиатуры iPhone.
 

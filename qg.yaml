@@ -65,15 +65,25 @@ nodes:
       npm run test -- --coverage --coverage.thresholds.lines=55 --reporter=default --reporter=junit --outputFile.junit=../frontend.xml
     results:
       junit: frontend.xml
+  # Each engine bootstraps its own household on a fresh server.
   e2e:
     title: Production build and browser tests
     run: |
       npm ci
       npm ci --prefix web
-      npx playwright install --with-deps chromium webkit
-      PLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit --grep-invert 'zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
+      npx playwright install --with-deps chromium
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --project=chromium --reporter=list,junit --grep-invert 'zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
     results:
       junit: e2e.xml
+  webkit:
+    title: WebKit household and browser tests
+    run: |
+      npm ci
+      npm ci --prefix web
+      npx playwright install --with-deps webkit
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE=webkit.xml npm run test:e2e -- --project=webkit --reporter=list,junit --grep-invert 'zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
+    results:
+      junit: webkit.xml
   mobile:
     title: Mobile Chromium and WebKit pair
     run: |
@@ -90,6 +100,6 @@ nodes:
       npm ci
       npm ci --prefix web
       npx playwright install --with-deps chromium webkit
-      PLAYWRIGHT_JUNIT_OUTPUT_FILE=activity.xml npm run test:e2e -- --reporter=list,junit --grep 'zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE=activity.xml npx playwright test --reporter=list,junit --grep 'zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
     results:
       junit: activity.xml

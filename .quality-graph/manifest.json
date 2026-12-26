@@ -6,7 +6,7 @@
     ]
   },
   "defaultBranch": "main",
-  "graphDigest": "84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f",
+  "graphDigest": "f18c049443f7a6f85a5f1d209a74206aac69b7d495c7c0e059243cbf3d06d0b4",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -204,9 +204,34 @@
         "path": "e2e.xml"
       },
       "step": {
-        "run": "npm ci\nnpm ci --prefix web\nnpx playwright install --with-deps chromium webkit\nPLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit --grep-invert 'zz-advanced\\.spec|zzz-evidence\\.spec|zzzz-activity\\.spec'\n"
+        "run": "npm ci\nnpm ci --prefix web\nnpx playwright install --with-deps chromium\nPLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --project=chromium --reporter=list,junit --grep-invert 'zz-advanced\\.spec|zzz-evidence\\.spec|zzzz-activity\\.spec'\n"
       },
       "title": "Production build and browser tests"
+    },
+    {
+      "env": {},
+      "id": "webkit",
+      "needs": [],
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "default",
+      "result": {
+        "adapter": "junit",
+        "path": "webkit.xml"
+      },
+      "step": {
+        "run": "npm ci\nnpm ci --prefix web\nnpx playwright install --with-deps webkit\nPLAYWRIGHT_JUNIT_OUTPUT_FILE=webkit.xml npm run test:e2e -- --project=webkit --reporter=list,junit --grep-invert 'zz-advanced\\.spec|zzz-evidence\\.spec|zzzz-activity\\.spec'\n"
+      },
+      "title": "WebKit household and browser tests"
     },
     {
       "env": {},
@@ -254,7 +279,7 @@
         "path": "activity.xml"
       },
       "step": {
-        "run": "npm ci\nnpm ci --prefix web\nnpx playwright install --with-deps chromium webkit\nPLAYWRIGHT_JUNIT_OUTPUT_FILE=activity.xml npm run test:e2e -- --reporter=list,junit --grep 'zz-advanced\\.spec|zzz-evidence\\.spec|zzzz-activity\\.spec'\n"
+        "run": "npm ci\nnpm ci --prefix web\nnpx playwright install --with-deps chromium webkit\nPLAYWRIGHT_JUNIT_OUTPUT_FILE=activity.xml npx playwright test --reporter=list,junit --grep 'zz-advanced\\.spec|zzz-evidence\\.spec|zzzz-activity\\.spec'\n"
       },
       "title": "Activity and extended browser scenarios"
     }
