@@ -1,0 +1,50 @@
+version: 0
+provider:
+  name: github
+  configuration:
+    default-branch: main
+    runtime:
+      action: alchemmist/quality-graph@d604116778ac4ba3e5cd54faabc314e56c94c2bc
+
+profiles:
+  default:
+    # Playwright 1.56 does not support Ubuntu 26.04.
+    runner: ubuntu-24.04
+    setup:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: "false"
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+nodes:
+  graph:
+    title: Validate generated workflows
+    run: uvx --from quality-graph-cli==0.2.20 --with quality-graph-github==0.2.20 qg validate
+  backend:
+    title: API and database
+    run: uv run --directory server --locked --extra test pytest --junitxml=../backend.xml
+    results:
+      junit: backend.xml
+  frontend:
+    title: Web unit tests
+    run: |
+      cd web
+      npm ci
+      npm run test -- --reporter=default --reporter=junit --outputFile.junit=../frontend.xml
+    results:
+      junit: frontend.xml
+  e2e:
+    title: Production build and browser tests
+    run: |
+      npm ci
+      npm ci --prefix web
+      npx playwright install --with-deps chromium webkit
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit
+    results:
+      junit: e2e.xml
