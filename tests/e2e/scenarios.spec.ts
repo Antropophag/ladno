@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { baseURL } from './origin';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { accountB, api, expectAccessibleControls, setupHousehold, twoContexts } from './helpers';
+import { accountB, api, brandColor, expectAccessibleControls, login, setupHousehold, twoContexts } from './helpers';
+
+// WebKit otherwise sends the event POST through the service worker, bypassing page.route.
+test.use({ serviceWorkers: 'block' });
 
 test.describe.serial('два независимых пользователя', () => {
   let contextA: BrowserContext;
@@ -11,8 +14,8 @@ test.describe.serial('два независимых пользователя', (
   let users: Array<{ id: number; name: string }>;
   let categories: Array<{ id: number; name: string; kind: string }>;
 
-  test.beforeAll(async ({ browser, browserName }) => {
-    test.skip(browserName !== 'chromium', 'Полный stateful сценарий выполняется в Chromium; WebKit проверяется visual.spec.ts');
+  test.beforeAll(async ({ browser }) => {
+    if (process.env.E2E_BASE_URL) throw new Error('Unset E2E_BASE_URL for isolated household tests');
     ({ contextA, contextB, pageA, pageB } = await twoContexts(browser));
     await pageA.setViewportSize({ width: 390, height: 844 });
     await pageB.setViewportSize({ width: 390, height: 844 });
@@ -21,10 +24,19 @@ test.describe.serial('два независимых пользователя', (
     await test.step('Первое дело: добавить без оценок, закрепить и отметить без редактора', async () => {
       await pageA.getByRole('button', { name: 'Выбрать стартовые действия' }).click();
       await pageA.getByRole('checkbox', { name: 'Вынести мусор' }).check();
+      const submit = pageA.getByRole('button', { name: 'Добавить выбранные · 1' });
+      await expect(submit).toHaveCSS('background-color', brandColor('green'));
+      await submit.hover();
+      await expect(submit).toHaveCSS('background-color', brandColor('action-8'));
       await contextA.setOffline(true);
       try {
-        await pageA.getByRole('button', { name: 'Добавить выбранные · 1' }).click();
-        await expect(pageA.getByRole('dialog').getByRole('alert')).toContainText('Нет связи');
+        await submit.click();
+        const dialog = pageA.getByRole('dialog');
+        const alert = dialog.getByRole('alert');
+        await expect(alert).toContainText('Нет связи');
+        await expect(dialog).toHaveCSS('background-color', brandColor('surface'));
+        await expect(alert).toHaveCSS('background-color', brandColor('error-soft'));
+        await expect(alert).toHaveCSS('color', brandColor('error-ink'));
         await pageA.keyboard.press('Escape');
         await expect(pageA.getByRole('dialog')).toBeHidden();
       } finally {
@@ -123,7 +135,9 @@ test.describe.serial('два независимых пользователя', (
     await contextB?.close();
   });
 
-  test('оба участника переключают вкладки и фильтры, закрывают панель с клавиатуры', async () => {
+  test('оба участника переключают вкладки и фильтры, закрывают панель с клавиатуры', async ({ browserName }) => {
+    // Safari on macOS uses Option-Tab to include buttons in keyboard navigation.
+    const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
     for (const page of [pageA, pageB]) {
       await page.goto('/tasks');
       const tasks = page.getByRole('tab', { name: 'Задачи', selected: true });
@@ -131,12 +145,12 @@ test.describe.serial('два независимых пользователя', (
       await expect(taskPanel).toBeVisible();
       await expect(taskPanel.getByRole('button', { name: 'Открытые', pressed: true })).toBeVisible();
       await tasks.focus();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tab);
       await expect(taskPanel.getByRole('button', { name: 'Открытые' })).toBeFocused();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tab);
       await page.keyboard.press('Enter');
       await expect(taskPanel.getByRole('button', { name: 'Сегодня', pressed: true })).toBeVisible();
-      await expect(taskPanel.getByRole('button', { name: 'Открытые', pressed: false })).toBeVisible();
+      await expect(taskPanel.getByRole('button', { name: 'Открытые', exact: true, pressed: false })).toBeVisible();
       await tasks.press('ArrowRight');
       const presets = page.getByRole('tabpanel', { name: 'Сохранённые действия' });
       await expect(presets).toBeVisible();
@@ -265,7 +279,18 @@ test.describe.serial('два независимых пользователя', (
     });
     expect([200, 409]).toContain(duplicate.status());
     expect((await api<any>(contextA, '/events')).total).toBe(1);
-    await pageA.getByRole('button', { name: 'Отметить ещё раз', exact: true }).click();
+    // The agenda and report above the button reflow after the scheduled mark.
+    // Activate the focused control and verify the standalone POST before checking storage.
+    const again = pageA.getByRole('button', { name: 'Отметить ещё раз', exact: true });
+    await expect(again).toBeVisible();
+    await expect(again).toBeEnabled();
+    const [standalone] = await Promise.all([
+      pageA.waitForResponse(response => response.request().method() === 'POST'
+        && new URL(response.url()).pathname === '/api/events'
+        && response.request().postDataJSON().intent === 'standalone'),
+      again.press('Enter'),
+    ]);
+    expect(standalone.ok()).toBe(true);
     await expect.poll(() => api(contextA, `/events?preset_id=${preset.id}`)).toMatchObject({
       total: 2,
       items: expect.arrayContaining([
@@ -376,27 +401,39 @@ test.describe.serial('два независимых пользователя', (
     expect(financialEvent.recorded_by).toBe(users[0].id);
   });
 
-  test('F — потеря сети показывает ошибку, повтор того же запроса не дублирует запись', async () => {
-    const preset = (await api<any>(contextA, '/presets')).items[0];
-    await api(contextA, `/presets/${preset.id}/favorite`, { method: 'PUT', data: { favorite: true, position: 0 } });
-    await pageA.goto('/today');
-    let captured: any;
-    await pageA.route('**/api/events', async route => {
-      if (route.request().method() === 'POST') {
-        captured = route.request().postDataJSON();
-        await route.abort('internetdisconnected');
-      } else await route.continue();
-    });
-    await pageA.getByRole('button', { name: `Отметить: ${preset.title}` }).click();
-    await expect(pageA.getByRole('alert')).toContainText('Нет связи с сервером');
-    await pageA.setViewportSize({ width: 390, height: 844 });
-    await pageA.screenshot({ path: '.impeccable/review/e2e-offline-error-390.png', fullPage: true });
-    expect(captured.idempotency_key).toBeTruthy();
-    await pageA.unroute('**/api/events');
-    const before = (await api<any>(contextA, '/events')).total;
-    await api(contextA, '/events', { method: 'POST', data: captured });
-    await api(contextA, '/events', { method: 'POST', data: captured });
-    expect((await api<any>(contextA, '/events')).total).toBe(before + 1);
+  test('F — вход и повтор кнопкой после потери ответа не дублируют быструю отметку', async ({ page }) => {
+    const preset = await api<{ id: number; title: string }>(contextB, '/presets', { method: 'POST', data: {
+      title: 'Проверить почтовый ящик', unit: 'Одна проверка', category_id: categories[0].id,
+      mode: 'base', default_allocations: 'recorder',
+    } });
+    await api(contextB, `/presets/${preset.id}/favorite`, { method: 'PUT', data: { favorite: true, position: 0 } });
+    const events = () => api<{ total: number; items: { id: number }[] }>(contextA, `/events?preset_id=${preset.id}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page, accountB);
+    const first = page.waitForRequest('**/api/events');
+    await page.route('**/api/events', async route => {
+      // Commit the real write, then drop only its response to the browser.
+      const response = await route.fetch();
+      expect(response.status()).toBe(201);
+      await route.abort('internetdisconnected');
+    }, { times: 1 });
+    await page.getByRole('button', { name: `Отметить: ${preset.title}` }).click();
+    await expect(page.getByRole('alert')).toContainText('Нет связи с сервером');
+    await page.screenshot({ path: '.impeccable/review/e2e-offline-error-390.png', fullPage: true });
+    const original = (await first).postDataJSON();
+    expect(original.intent).toBe('quick');
+    expect(original.idempotency_key).toBeTruthy();
+    const committed = await events();
+    expect(committed.total).toBe(1);
+
+    const retry = page.waitForResponse('**/api/events');
+    await page.getByRole('button', { name: 'Повторить отправку' }).click();
+    const response = await retry;
+    expect(response.request().postDataJSON()).toEqual(original);
+    expect((await response.json()).id).toBe(committed.items[0].id);
+    await expect(page.getByRole('status')).toContainText(`«${preset.title}» отмечено`);
+    await expect(page.getByRole('alert')).toBeHidden();
+    expect((await events()).total).toBe(1);
   });
 
   test('главная устойчиво показывает четыре быстрых карточки сеткой 2×2', async () => {

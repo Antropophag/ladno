@@ -43,7 +43,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -102,7 +102,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -159,7 +159,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -214,7 +214,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -267,7 +267,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -316,7 +316,7 @@ jobs:
           adapter: junit
           report-path: backend.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -371,7 +371,7 @@ jobs:
           adapter: junit
           report-path: frontend.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -428,7 +428,7 @@ jobs:
           adapter: junit
           report-path: e2e.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -441,6 +441,63 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Enforce Production build and browser tests result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+  webkit:
+    name: WebKit household and browser tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: 'npm ci
+
+          npm ci --prefix web
+
+          npx playwright install --with-deps webkit
+
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE=webkit.xml npm run test:e2e -- --project=webkit --reporter=list,junit tests/e2e/scenarios.spec.ts
+
+          '
+        name: Run WebKit household and browser tests
+        id: quality-command
+        continue-on-error: true
+      - name: Collect WebKit household and browser tests result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@d604116778ac4ba3e5cd54faabc314e56c94c2bc
+        with:
+          operation: collect
+          node-id: webkit
+          title: WebKit household and browser tests
+          adapter: junit
+          report-path: webkit.xml
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
+          approval-findings: 'true'
+          approval-files: 'false'
+          approval-node: 'false'
+      - name: Upload WebKit household and browser tests result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-webkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/webkit.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce WebKit household and browser tests result
         if: always()
         shell: bash
         env:
@@ -485,7 +542,7 @@ jobs:
           adapter: junit
           report-path: mobile.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -542,7 +599,7 @@ jobs:
           adapter: junit
           report-path: activity.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f
+          graph-digest: 2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'

@@ -65,6 +65,7 @@ nodes:
       npm run test -- --coverage --coverage.thresholds.lines=55 --reporter=default --reporter=junit --outputFile.junit=../frontend.xml
     results:
       junit: frontend.xml
+  # Keep the existing cross-browser suite; give WebKit its own clean household below.
   e2e:
     title: Production build and browser tests
     run: |
@@ -74,6 +75,15 @@ nodes:
       PLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit --grep-invert 'zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
     results:
       junit: e2e.xml
+  webkit:
+    title: WebKit household and browser tests
+    run: |
+      npm ci
+      npm ci --prefix web
+      npx playwright install --with-deps webkit
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE=webkit.xml npm run test:e2e -- --project=webkit --reporter=list,junit tests/e2e/scenarios.spec.ts
+    results:
+      junit: webkit.xml
   mobile:
     title: Mobile Chromium and WebKit pair
     run: |

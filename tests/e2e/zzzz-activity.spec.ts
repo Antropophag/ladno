@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { accountB, api, login, setupHousehold, twoContexts, expectNoHorizontalOverflow } from './helpers';
+import { accountB, api, brandColor, login, setupHousehold, twoContexts, expectNoHorizontalOverflow } from './helpers';
 
 test('исполнители, благодарности, прочтение и достижения на двух аккаунтах', async ({ browser, browserName }) => {
   const { contextA, contextB, pageA, pageB } = await twoContexts(browser);
@@ -33,7 +33,7 @@ test('исполнители, благодарности, прочтение и 
   const task = await api<any>(contextA, '/tasks', { method: 'POST', data: { preset_id: first.id, assignee: me.partner.id } });
   await api(contextA, `/tasks/${task.id}/complete`, { method: 'POST', data: { expected_version: task.version, use_defaults: true, intent: 'quick', idempotency_key: randomUUID() } });
   await pageA.goto('/tasks');
-  await pageA.getByRole('button', { name: 'Завершённые' }).click();
+  await pageA.getByRole('button', { name: 'История', exact: true }).click();
   await expect(pageA.locator('.performer').filter({ hasText: me.user.name }).first()).toBeVisible();
   await pageB.goto('/today');
   const row = pageB.locator('.eventRow').filter({ hasText: first.title }).first();
@@ -42,6 +42,8 @@ test('исполнители, благодарности, прочтение и 
   await expect(row.getByRole('button', { name: /^Спасибо/ })).toHaveAttribute('aria-pressed', 'true');
   await pageA.goto('/today');
   await expect(pageA.getByText('Вашу заботу заметили')).toBeVisible();
+  await expect(pageA.locator('.thanksPreview')).toHaveCSS('background-color', brandColor('gratitude-soft'));
+  await expect(pageA.locator('.thanksPreview')).toHaveCSS('color', brandColor('gratitude-ink'));
   await expect(pageA.getByText(/\d+ (день|дня|дней) подряд/)).toBeVisible();
   await pageA.emulateMedia({ reducedMotion: 'reduce' });
   await mkdir('.impeccable/review', { recursive: true });
@@ -64,7 +66,19 @@ test('исполнители, благодарности, прочтение и 
   await expectNoHorizontalOverflow(pageA);
   if (browserName === 'chromium') await pageA.screenshot({ path: '.impeccable/review/activity-mobile.png', fullPage: true });
   await pageA.goto('/today');
-  await pageA.getByRole('button', { name: `Отметить: ${first.title}` }).click();
+  const quick = pageA.getByRole('button', { name: `Отметить: ${first.title}` });
+  const card = pageA.locator('.quick').filter({ has: quick });
+  await pageA.mouse.move(0, 0);
+  await expect(card).toHaveCSS('background-color', brandColor('action-soft'));
+  await pageA.keyboard.press('Tab');
+  await quick.focus();
+  await expect(quick).toBeFocused();
+  await expect(card).toHaveCSS('outline-color', brandColor('green'));
+  await quick.hover();
+  await expect(card).toHaveCSS('background-color', brandColor('action-hover'));
+  await pageA.mouse.down();
+  await expect(quick).toHaveCSS('background-color', brandColor('action-pressed'));
+  await pageA.mouse.up();
   await expect(pageA.getByRole('status')).toContainText('Ещё одно дело позади');
   await contextA.close(); await contextB.close();
 });

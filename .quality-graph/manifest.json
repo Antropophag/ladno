@@ -6,7 +6,7 @@
     ]
   },
   "defaultBranch": "main",
-  "graphDigest": "84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f",
+  "graphDigest": "2dd8549d69736057e6334ab32d0f4c3d16ff3f384fb5a6d05ed50bfc50891a2e",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -207,6 +207,31 @@
         "run": "npm ci\nnpm ci --prefix web\nnpx playwright install --with-deps chromium webkit\nPLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit --grep-invert 'zz-advanced\\.spec|zzz-evidence\\.spec|zzzz-activity\\.spec'\n"
       },
       "title": "Production build and browser tests"
+    },
+    {
+      "env": {},
+      "id": "webkit",
+      "needs": [],
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "default",
+      "result": {
+        "adapter": "junit",
+        "path": "webkit.xml"
+      },
+      "step": {
+        "run": "npm ci\nnpm ci --prefix web\nnpx playwright install --with-deps webkit\nPLAYWRIGHT_JUNIT_OUTPUT_FILE=webkit.xml npm run test:e2e -- --project=webkit --reporter=list,junit tests/e2e/scenarios.spec.ts\n"
+      },
+      "title": "WebKit household and browser tests"
     },
     {
       "env": {},

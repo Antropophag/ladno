@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { AllocationValue } from "../features/AllocationPicker";
+import type { AllocationValue } from "../features/allocation";
 import type { Me } from "./api";
 
 export type PresetForm = {

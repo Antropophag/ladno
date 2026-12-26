@@ -6,7 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test:e2e": "playwright test",
+    "test:e2e": "./tests/e2e/run.sh",
     "test:mobile": "playwright test -c playwright.mobile.config.ts",
     "test:e2e:chromium": "playwright test --project=chromium",
     "test:e2e:visual": "playwright test tests/e2e/visual.spec.ts --project=chromium"

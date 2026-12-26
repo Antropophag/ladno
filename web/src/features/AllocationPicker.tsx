@@ -1,12 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {NumberInput, Select} from '@mantine/core';
-import type {Allocation,Me} from '../lib/api';
-export type AllocationValue='recorder'|Allocation[];
-export function normalizeAllocation(value:unknown):AllocationValue {
-  if(value==null||value==='recorder')return 'recorder';
-  if(Array.isArray(value))return value as Allocation[];
-  return Object.entries(value as Record<string,number>).map(([user_id,share_bps])=>({user_id:Number(user_id),share_bps}));
-}
+import type {Me} from '../lib/api';
+import type { AllocationValue } from './allocation';
 function infer(value:AllocationValue,me:Me) {
  if(value==='recorder')return 'recorder';
  const my=value.find(x=>x.user_id===me.user.id)?.share_bps??0;

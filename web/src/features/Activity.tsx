@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Button, Loader } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { ArrowUpRight, Check, Flame, Heart, PackageCheck, Sparkles, Trophy } from 'lucide-react';
-import { api, getError, json, type EventItem, type Me } from '../lib/api';
+import { Link, NavLink } from 'react-router-dom';
+import { ArrowUpRight, Check, ChevronRight, Flame, Heart, PackageCheck, Sparkles, Trophy } from 'lucide-react';
+import { api, getError, json, money, type EventItem, type Me } from '../lib/api';
 
 export const reactionKinds = [
   ['pleasant', Heart, 'Было приятно'],
@@ -97,4 +97,13 @@ export function ProgressPanel({ expanded = false }: { expanded?: boolean }) {
     </div>
     {expanded && <><div className="sectionHead"><h2>Ваши достижения</h2><span className="meta">Лучшая серия: {p.best_streak}</span></div><div className="achievements">{p.achievements.map(a => <article className={`achievement ${a.unlocked ? 'unlocked' : ''}`} key={a.id}><Trophy size={23}/><div><h3>{a.title}</h3><p>{a.description}</p><progress max={a.target} value={a.value} aria-label={a.title}/><span>{a.unlocked ? 'Получено' : `${a.value} из ${a.target}`}</span></div>{a.unlocked && <Check size={18}/>}</article>)}</div><p className="meta">Серия учитывает дни с вашим вкладом по московскому времени. Достижения считаются по действующим записям; отменённые дела и удалённые реакции не учитываются.</p></>}
   </section>;
+}
+
+export function EventRow({ event, me }: { event: EventItem; me: Me }) {
+  return <article className="row eventRow"><div className="rowBody">
+    <Performer event={event} me={me}/>
+    <NavLink className="eventLink" to={`/events/${event.id}`}><span className="rowTitle">{event.title_snapshot || event.title}</span><ChevronRight size={18}/></NavLink>
+    <div className="meta">{event.occurred_on}{event.amount_minor != null && <> · {money(event.amount_minor)}</>}</div>
+    <Reactions event={event} me={me}/>
+  </div></article>;
 }
