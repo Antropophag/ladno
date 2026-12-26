@@ -67,6 +67,7 @@ import {
   setCsrf,
   today,
   uuid,
+  type ApiError,
   type Category,
   type EventItem,
   type List,
@@ -90,6 +91,7 @@ import AllocationPicker, {
 } from "./features/AllocationPicker";
 import ProfileSettings from "./features/ProfileSettings";
 import FavoriteOrder from "./features/FavoriteOrder";
+import { RatingBlock } from "./features/RatingBlock";
 import { BackfillPanel } from "./features/BackfillPanel";
 import ProposalRoute from "./features/ProposalRoute";
 import { allPages } from "./lib/paginate";
@@ -1784,7 +1786,24 @@ function PresetEditor({ me }: { me: Me }) {
             onChange={(v) => set("mode", (v || "base") as "base" | "extra")}
           />
         </div>
-        <RatingBlock preset={preset.data} userId={me.user.id} />
+        <div className="paper formSection">
+          <h2>Как оцениваем</h2>
+          {preset.data ? (
+            <RatingBlock
+              key={id}
+              preset={preset.data}
+              user={me.user}
+              onRated={(previous, next) => {
+                // Only advance a draft across its own rating change, never a partner's edit.
+                if (baseVersion.current === previous) baseVersion.current = next;
+              }}
+            />
+          ) : (
+            <div className="notice">
+              Сначала сохраните действие, затем поставьте личную оценку и предложите общий вес.
+            </div>
+          )}
+        </div>
         {id && <BackfillPanel presetId={Number(id)} me={me} />}
         <div className="paper formSection">
           <h2>Быстрая отметка</h2>
@@ -1918,125 +1937,16 @@ function PresetEditor({ me }: { me: Me }) {
     </>
   );
 }
-function RatingBlock({ preset, userId }: { preset?: Preset; userId: number }) {
-  const inv = useInvalidate(qk.presets);
-  const qc = useQueryClient();
-  const refresh = () => {
-    inv();
-    if (preset)
-      void qc.invalidateQueries({ queryKey: ["preset", String(preset.id)] });
-  };
-  const rating = useMutation({
-    mutationFn: (value: number) =>
-      api(`/presets/${preset!.id}/rating/me`, {
-        method: "PUT",
-        body: json({ value, expected_version: preset!.version }),
-      }),
-    onSuccess: refresh,
-  });
-  const clearRating = useMutation({
-    mutationFn: () =>
-      api(`/presets/${preset!.id}/rating/me`, {
-        method: "DELETE",
-        body: json({ expected_version: preset!.version }),
-      }),
-    onSuccess: refresh,
-  });
-  const proposal = useMutation({
-    mutationFn: async (value: number) => {
-      const latest = await api<Preset>(`/presets/${preset!.id}`);
-      return api(`/presets/${preset!.id}/weight-proposals`, {
-        method: "POST",
-        body: json({
-          value,
-          scope: "future_and_selected",
-          target_definition_revision: latest.definition_revision,
-          backfill_event_ids: [],
-          expected_version: latest.version,
-        }),
-      });
-    },
-    onSuccess: refresh,
-  });
-  return (
-    <div className="paper formSection">
-      <h2>Как оцениваем</h2>
-      {!preset ? (
-        <div className="notice">
-          Сначала сохраните действие, затем поставьте личную оценку и предложите
-          общий вес.
-        </div>
-      ) : (
-        <>
-          <div>
-            <div className="rowTitle">Моя личная оценка</div>
-            <div className="meta">
-              Насколько значимым вкладом в нашу жизнь ты считаешь это действие?
-            </div>
-            <div className="rating" style={{ marginTop: 9 }}>
-              {[1, 2, 3, 4, 5].map((v) => (
-                <button
-                  type="button"
-                  key={v}
-                  className={preset.ratings?.[String(userId)] === v ? "on" : ""}
-                  onClick={() => rating.mutate(v)}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-            {preset.ratings?.[String(userId)] != null && (
-              <Button
-                type="button"
-                size="xs"
-                variant="subtle"
-                color="gray"
-                loading={clearRating.isPending}
-                onClick={() => clearRating.mutate()}
-              >
-                Очистить мою оценку
-              </Button>
-            )}
-          </div>
-          <div>
-            <div className="rowTitle">Согласованный вес</div>
-            <div className="meta">
-              {preset.active_agreed_weight
-                ? `Сейчас действует вес ${preset.active_agreed_weight}`
-                : "Вес ещё не согласован"}
-            </div>
-            {preset.pending_proposal ? (
-              <div className="notice">
-                Ожидает решения: {preset.pending_proposal.value}
-              </div>
-            ) : (
-              <div className="rating" style={{ marginTop: 9 }}>
-                {[1, 2, 3, 4, 5].map((v) => (
-                  <button
-                    type="button"
-                    key={v}
-                    onClick={() => proposal.mutate(v)}
-                    aria-label={`Предложить общий вес ${v}`}
-                  >
-                    {v}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
 function Shopping({ me }: { me: Me }) {
   const [editing, setEditing] = useState<ShoppingItem | null>(null);
   const [open, ctl] = useDisclosure(false);
   const [clearOpen, clearCtl] = useDisclosure(false);
-  const items = useQuery({
+  const items = useQuery<List<ShoppingItem>, ApiError>({
     queryKey: qk.shopping,
     queryFn: () => allPages<ShoppingItem>("/shopping"),
+    networkMode: "always",
+    refetchOnReconnect: true,
+    retry: false,
   });
   const inv = useInvalidate(qk.shopping);
   const toggle = useMutation({
@@ -2071,6 +1981,24 @@ function Shopping({ me }: { me: Me }) {
       <Section
         title={`Нужно купить${active.length ? ` · ${active.length}` : ""}`}
       >
+        {items.isLoading && <div role="status">Загружаем покупки…</div>}
+        {items.isError && (
+          <div className="error" role="alert">
+            {items.data
+              ? "Не удалось обновить покупки. Показан прошлый список."
+              : "Не удалось загрузить покупки."}
+            {items.error.code === "offline" && " Нет связи с сервером."}
+            <div>
+              <Button
+                mt="xs"
+                loading={items.isFetching}
+                onClick={() => items.refetch()}
+              >
+                Повторить
+              </Button>
+            </div>
+          </div>
+        )}
         {active.length ? (
           <div className="paper list">
             {active.map((x) => (
@@ -2084,7 +2012,7 @@ function Shopping({ me }: { me: Me }) {
               />
             ))}
           </div>
-        ) : (
+        ) : items.isSuccess && (
           <Empty
             title="Всё куплено"
             text="Добавьте то, что понадобится в следующий раз."
