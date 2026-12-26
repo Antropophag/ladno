@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   NavLink,
   Navigate,
@@ -96,6 +96,13 @@ import { BackfillPanel } from "./features/BackfillPanel";
 import ProposalRoute from "./features/ProposalRoute";
 import { allPages } from "./lib/paginate";
 import { safeReturnPath } from "./lib/returnPath";
+import {
+  SessionDraftContext,
+  useActiveDraft,
+  useRestoredDraft,
+  useSessionDraft,
+  type PresetForm,
+} from "./lib/sessionDraft";
 
 const nav = [
   ["/today", "Сегодня", Home],
@@ -250,6 +257,8 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
       !authExpired,
     retry: false,
   });
+  const returnTo = `${routeLocation.pathname}${routeLocation.search}`;
+  const drafts = useSessionDraft(authExpired ? undefined : me.data, returnTo);
   useEffect(() => {
     const on = () => setOnline(true),
       off = () => setOnline(false),
@@ -262,13 +271,13 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
         if (unauthorizedHandled.current || unauthorizedTransition) return;
         unauthorizedHandled.current = true;
         unauthorizedTransition = true;
+        drafts.interrupt();
         setAuthExpired(true);
         setCsrf();
         void queryClient.cancelQueries();
         queryClient.removeQueries({
           predicate: (q) => q.queryKey[0] !== "setup",
         });
-        const returnTo = `${routeLocation.pathname}${routeLocation.search}`;
         navigate(`/login?returnTo=${encodeURIComponent(returnTo)}`, {
           replace: true,
         });
@@ -281,7 +290,7 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
       removeEventListener("offline", off);
       removeEventListener("ladno:unauthorized", unauth);
     };
-  }, [navigate, queryClient, routeLocation.pathname, routeLocation.search]);
+  }, [navigate, queryClient, routeLocation.pathname, returnTo, drafts.interrupt]);
   useEffect(() => {
     document.title = `${brand.displayName} — ${brand.description}`;
   }, []);
@@ -303,10 +312,17 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
         <Route path="*" element={<Setup />} />
       </Routes>,
     );
-  if (routeLocation.pathname === "/login")
-    return withUpdate(
-      !authExpired && me.data ? <Navigate to="/today" replace /> : <Login />,
-    );
+  if (routeLocation.pathname === "/login") {
+    if (!authExpired && me.data) return withUpdate(<Navigate to="/today" replace />);
+    function resume(path: string) {
+      // Require fresh /auth/me before rendering any interrupted form.
+      queryClient.clear();
+      unauthorizedHandled.current = false;
+      setAuthExpired(false);
+      navigate(path, { replace: true });
+    }
+    return withUpdate(<Login resume={drafts.pending ? resume : undefined} />);
+  }
   if (routeLocation.pathname.startsWith("/join")) return withUpdate(<Join />);
   if (me.isLoading) return withUpdate(<Loading />);
   if (!me.data) return withUpdate(<Login />);
@@ -318,7 +334,9 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
           <WifiOff size={14} /> Нет связи с сервером
         </div>
       )}
-      <Shell me={me.data} />
+      <SessionDraftContext.Provider value={drafts}>
+        <Shell key={`${me.data.household.id}:${me.data.user.id}`} me={me.data} />
+      </SessionDraftContext.Provider>
     </>
   );
 }
@@ -392,7 +410,7 @@ function Setup() {
     </AuthFrame>
   );
 }
-function Login() {
+function Login({ resume }: { resume?: (path: string) => void }) {
   const [form, setForm] = useState({ login: "", password: "" });
   const route = useLocation();
   const requested = new URLSearchParams(route.search).get("returnTo");
@@ -401,7 +419,8 @@ function Login() {
     mutationFn: () => api("/auth/login", { method: "POST", body: json(form) }),
     onSuccess: () => {
       unauthorizedTransition = false;
-      location.assign(returnTo);
+      if (resume) resume(returnTo);
+      else location.assign(returnTo);
     },
   });
   return (
@@ -415,7 +434,9 @@ function Login() {
       >
         {requested && (
           <div className="notice" role="status">
-            Войдите снова, чтобы продолжить работу.
+            {resume
+              ? "Войдите в тот же аккаунт, чтобы вернуться к черновику. Не обновляйте страницу."
+              : "Войдите снова, чтобы продолжить работу."}
           </div>
         )}
         <TextInput
@@ -1077,18 +1098,25 @@ function OneOff({ me }: { me: Me }) {
     queryKey: qk.categories,
     queryFn: () => allPages<Category>("/categories"),
   });
-  const [title, setTitle] = useState(""),
-    [unit, setUnit] = useState("одно выполнение"),
-    [category, setCategory] = useState(""),
-    [mode, setMode] = useState<"base" | "extra">("base"),
-    [date, setDate] = useState(today()),
-    [comment, setComment] = useState(""),
-    [amount, setAmount] = useState(""),
-    [allocation, setAllocation] = useState<AllocationValue>([
+  const draft = useRestoredDraft()?.event;
+  const [title, setTitle] = useState(draft?.title ?? ""),
+    [unit, setUnit] = useState(draft?.unit ?? "одно выполнение"),
+    [category, setCategory] = useState(draft?.category ?? ""),
+    [mode, setMode] = useState<"base" | "extra">(draft?.mode ?? "base"),
+    [date, setDate] = useState(draft?.date ?? today()),
+    [comment, setComment] = useState(draft?.comment ?? ""),
+    [amount, setAmount] = useState(draft?.amount ?? ""),
+    [allocation, setAllocation] = useState<AllocationValue>(draft?.allocation ?? [
       { user_id: me.user.id, share_bps: 10000 },
     ]),
-    [beneficiary, setBeneficiary] = useState<number | "both" | null>(null);
-  const key = useRef(uuid());
+    [beneficiary, setBeneficiary] = useState<number | "both" | null>(draft?.beneficiary ?? null);
+  const key = useRef(draft?.idempotencyKey ?? uuid());
+  useActiveDraft({
+    event: {
+      title, unit, category, mode, date, comment, amount, allocation, beneficiary,
+      idempotencyKey: key.current,
+    },
+  });
   const create = useMutation({
     mutationFn: () => {
       const minor = parseMoney(amount);
@@ -1247,8 +1275,9 @@ function taskMatches(task: Task, filter: string) {
 function Tasks({ me }: { me: Me }) {
   const nav = useNavigate();
   const params = new URLSearchParams(useLocation().search);
+  const draft = useRestoredDraft()?.task;
   const [tab, setTab] = useState(
-    params.get("tab") === "presets" ? "presets" : "tasks",
+    !draft && params.get("tab") === "presets" ? "presets" : "tasks",
   );
   const [search, setSearch] = useState("");
   const [taskFilter, setTaskFilter] = useState("open");
@@ -1269,7 +1298,7 @@ function Tasks({ me }: { me: Me }) {
     queryFn: () =>
       api<List<AgendaItem>>(`/agenda?from=${agendaFrom}&to=${agendaTo}`),
   });
-  const [taskOpen, taskCtl] = useDisclosure(false);
+  const [taskOpen, taskCtl] = useDisclosure(!!draft);
   return (
     <>
       <PageHead
@@ -1451,12 +1480,16 @@ function TaskCreate({
   close: () => void;
   presets: Preset[];
 }) {
-  const [preset, setPreset] = useState<string | null>(null),
-    [date, setDate] = useState(""),
-    [note, setNote] = useState(""),
-    [oneOff, setOneOff] = useState(false),
-    [title, setTitle] = useState(""),
-    [category, setCategory] = useState("");
+  const draft = useRestoredDraft()?.task;
+  const [preset, setPreset] = useState<string | null>(draft?.preset ?? null),
+    [date, setDate] = useState(draft?.date ?? ""),
+    [note, setNote] = useState(draft?.note ?? ""),
+    [oneOff, setOneOff] = useState(draft?.oneOff ?? false),
+    [title, setTitle] = useState(draft?.title ?? ""),
+    [category, setCategory] = useState(draft?.category ?? "");
+  useActiveDraft(
+    opened ? { task: { preset, date, note, oneOff, title, category } } : null,
+  );
   const categories = useQuery({
     queryKey: qk.categories,
     queryFn: () => allPages<Category>("/categories"),
@@ -1556,20 +1589,6 @@ function TaskCreate({
   );
 }
 
-type PresetForm = {
-  title: string;
-  unit: string;
-  description: string;
-  category_id: string;
-  mode: "base" | "extra";
-  amount: string;
-  beneficiary: string;
-  allocation: AllocationValue;
-  schedule: "none" | "weekly" | "monthly";
-  weekdays: string[];
-  monthday: number | string;
-  favorite: boolean;
-};
 function PresetEditor({ me }: { me: Me }) {
   const { id } = useParams();
   const nav = useNavigate();
@@ -1584,12 +1603,13 @@ function PresetEditor({ me }: { me: Me }) {
     queryFn: () => api<Preset>(`/presets/${id}`),
     enabled: !!id,
   });
-  const hydrated = useRef(false);
-  const baseVersion = useRef<number | undefined>(undefined);
-  const [scheduleTouched, setScheduleTouched] = useState(false);
-  const [dynamicRecorder, setDynamicRecorder] = useState(true);
+  const draft = useRestoredDraft()?.preset;
+  const hydrated = useRef(!!draft);
+  const baseVersion = useRef(draft?.baseVersion);
+  const [scheduleTouched, setScheduleTouched] = useState(draft?.scheduleTouched ?? false);
+  const [dynamicRecorder, setDynamicRecorder] = useState(draft?.dynamicRecorder ?? true);
   const [meaningAccepted, setMeaningAccepted] = useState(false);
-  const [f, setF] = useState<PresetForm>({
+  const [f, setF] = useState<PresetForm>(draft?.form ?? {
     title: "",
     unit: "",
     description: "",
@@ -1602,6 +1622,14 @@ function PresetEditor({ me }: { me: Me }) {
     weekdays: [],
     monthday: 1,
     favorite: false,
+  });
+  useActiveDraft(id && !hydrated.current ? null : {
+    preset: {
+      form: f,
+      baseVersion: baseVersion.current,
+      scheduleTouched,
+      dynamicRecorder,
+    },
   });
   useEffect(() => {
     if (preset.data && !hydrated.current) {
@@ -1939,7 +1967,8 @@ function PresetEditor({ me }: { me: Me }) {
 }
 function Shopping({ me }: { me: Me }) {
   const [editing, setEditing] = useState<ShoppingItem | null>(null);
-  const [open, ctl] = useDisclosure(false);
+  const draft = useRestoredDraft()?.shopping;
+  const [open, ctl] = useDisclosure(!!draft);
   const [clearOpen, clearCtl] = useDisclosure(false);
   const items = useQuery<List<ShoppingItem>, ApiError>({
     queryKey: qk.shopping,
@@ -2236,9 +2265,11 @@ function ShoppingCreate({
   opened: boolean;
   close: () => void;
 }) {
-  const [name, setName] = useState(""),
-    [quantity, setQuantity] = useState(""),
-    [note, setNote] = useState("");
+  const draft = useRestoredDraft()?.shopping;
+  const [name, setName] = useState(draft?.name ?? ""),
+    [quantity, setQuantity] = useState(draft?.quantity ?? ""),
+    [note, setNote] = useState(draft?.note ?? "");
+  useActiveDraft(opened ? { shopping: { name, quantity, note } } : null);
   const inv = useInvalidate(qk.shopping);
   const m = useMutation({
     mutationFn: () =>
@@ -2834,7 +2865,9 @@ function Us({ me }: { me: Me }) {
     onSuccess: (d) =>
       setInvite(d.url || `${location.origin}/join#token=${d.token}`),
   });
+  const drafts = useContext(SessionDraftContext);
   const logout = useMutation({
+    onMutate: () => drafts?.clear(),
     mutationFn: () => api("/auth/logout", { method: "POST", body: "{}" }),
     onSuccess: () => {
       setCsrf();

@@ -66,6 +66,53 @@ test('конфликт версии сохраняет черновик, а ис
   await pageA.evaluate(() => document.fonts.ready);
   await pageA.screenshot({ path: '.impeccable/review/e2e-version-conflict-390.png', fullPage: true });
 
+  async function reauthenticate(account: typeof accountA) {
+    await expect(pageA).toHaveURL(/\/login\?returnTo=/);
+    await expect(pageA.getByRole('status')).toContainText('тот же аккаунт');
+    await expect(pageA.getByLabel('Пароль')).toHaveValue('');
+    const stored = await pageA.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state]));
+    expect(stored).not.toContain('Черновик');
+    expect(stored).not.toContain(accountA.password);
+    await pageA.getByLabel('Логин').fill(account.login);
+    await pageA.getByLabel('Пароль').fill(account.password);
+    await pageA.getByRole('button', { name: 'Войти' }).click();
+  }
+
+  await contextA.clearCookies();
+  await pageA.getByRole('button', { name: 'Сохранить действие' }).click();
+  await reauthenticate(accountA);
+  await expect(pageA.getByLabel('Название')).toHaveValue('Черновик названия — не потерять');
+  await pageA.getByRole('button', { name: 'Сохранить действие' }).click();
+  await expect(pageA.getByRole('alert')).toContainText(/измен|обнов|конфликт/i);
+
+  await pageA.goto('/shopping');
+  const addShopping = pageA.getByRole('button', { name: 'Добавить покупку' });
+  await addShopping.click();
+  const shopping = pageA.getByRole('dialog', { name: 'Добавить в список' });
+  await shopping.getByLabel('Что купить').fill('Кофе');
+  await shopping.getByLabel('Заметка').fill('Черновик Полины');
+  await contextA.clearCookies();
+  await shopping.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await reauthenticate(accountA);
+  await expect(shopping.getByLabel('Что купить')).toHaveValue('Кофе');
+  await expect(shopping.getByLabel('Заметка')).toHaveValue('Черновик Полины');
+
+  await contextA.clearCookies();
+  await shopping.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await reauthenticate(accountB);
+  await addShopping.click();
+  await expect(shopping.getByLabel('Что купить')).toHaveValue('');
+  await expect(shopping.getByLabel('Заметка')).toHaveValue('');
+  await shopping.getByLabel('Заметка').fill('Черновик Тимофея');
+  await pageA.keyboard.press('Escape');
+  await pageA.getByRole('link', { name: 'Мы', exact: true }).click();
+  await pageA.getByRole('button', { name: 'Выйти', exact: true }).click();
+  await expect(pageA).toHaveURL(/\/login$/);
+  await login(pageA, accountA);
+  await pageA.getByRole('link', { name: 'Покупки', exact: true }).click();
+  await addShopping.click();
+  await expect(shopping.getByLabel('Заметка')).toHaveValue('');
+
   await pageA.goto('/today');
   await contextA.clearCookies();
   let documents = 0;
