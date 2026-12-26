@@ -249,6 +249,28 @@ def test_t09_month_end_and_empty_report(clients):
     assert not due(s, date(2027, 2, 27))
 
 
+def test_month_agenda_keeps_status_per_day_and_loads_preset_once(clients, monkeypatch):
+    from app import main
+
+    a, b, _, _ = pair(clients)
+    start = local_today()
+    end = start + timedelta(days=31)
+    p = preset(a, schedule={"type": "weekdays", "weekdays": list(range(7))})
+    ok(b.post(f"/api/agenda/{p['id']}/{start}/skip", json={"expected_version": 1}))
+    original = main.preset_json
+    calls = []
+
+    def counted(db, row, user):
+        calls.append(row.id)
+        return original(db, row, user)
+
+    monkeypatch.setattr(main, "preset_json", counted)
+    items = ok(a.get(f"/api/agenda?from={start}&to={end}"))["items"]
+    assert [item["status"] for item in items] == ["skipped"] + ["open"] * 30
+    assert items[-1]["due_date"] == str(end - timedelta(days=1))
+    assert calls == [p["id"]]
+
+
 def test_skipped_occurrence_blocks_linked_completions_not_standalone(clients):
     a, b, _, _ = pair(clients)
     today = local_today()

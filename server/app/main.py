@@ -1655,17 +1655,30 @@ def agenda(
     )
     for p in presets:
         schedules = list(db.scalars(select(Schedule).where(Schedule.preset_id == p.id)))
+        if not schedules:
+            continue
+        # Today requests a full month. Load the shared details once per preset,
+        # but preserve the individual status and version of each scheduled day.
+        occurrences = {
+            row.due_date: row
+            for row in db.scalars(
+                select(Occurrence).where(
+                    Occurrence.preset_id == p.id,
+                    Occurrence.due_date >= from_,
+                    Occurrence.due_date < to,
+                )
+            )
+        }
+        details = None
         d = from_
         while d < to:
             if any(due(s, d) for s in schedules):
-                o = db.scalar(
-                    select(Occurrence).where(
-                        Occurrence.preset_id == p.id, Occurrence.due_date == d
-                    )
-                )
+                if details is None:
+                    details = preset_json(db, p, u)
+                o = occurrences.get(d)
                 items.append(
                     {
-                        "preset": preset_json(db, p, u),
+                        "preset": details,
                         "due_date": d.isoformat(),
                         "status": o.status if o else "open",
                         "completion_event_id": o.completion_event_id if o else None,
