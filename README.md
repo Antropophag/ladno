@@ -83,7 +83,7 @@ Vite проксирует `/api` на сервер. Swagger/OpenAPI: `/docs` и 
 
 [Ревью MVP и план выпуска](docs/REVIEW.md) · [Аудит интерфейса](docs/PRODUCT_AUDIT.md) · [Бэклог](https://github.com/Antropophag/ladno/issues)
 
-Источник CI — `qg.yaml`. После изменений выполните `uvx --from quality-graph-cli==0.2.20 --with quality-graph-github==0.2.20 qg generate`, затем ту же команду с `validate` вместо `generate`. Добавляйте в коммит сгенерированные workflows и манифест вместе. Для PR обязательны проверка генерации, статический анализ, аудит зависимостей, Gitleaks, Docker, серверные и клиентские тесты, две группы Playwright.
+Источник CI — `qg.yaml`. После изменений выполните `uvx --from quality-graph-cli==0.2.20 --with quality-graph-github==0.2.20 qg generate`, затем ту же команду с `validate` вместо `generate`. Добавляйте в коммит сгенерированные workflows и манифест вместе. Для PR обязательны проверка генерации, статический анализ, аудит зависимостей, Gitleaks, Docker, серверные и клиентские тесты, две группы Playwright и [мобильная пара Chromium + WebKit](docs/MOBILE_CHECK.md).
 
 ```sh
 cd server && uv run --extra test pytest
@@ -94,6 +94,7 @@ unset E2E_BASE_URL
 extended='zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
 npm run test:e2e -- --grep-invert "$extended"
 npm run test:e2e -- --grep "$extended"
+npm run test:mobile
 ```
 
 Точный перечень действительно выполненных проверок, результаты и ограничения находятся в [docs/TEST_REPORT.md](docs/TEST_REPORT.md). Браузерная эмуляция не подтверждает установку PWA и работу настоящей экранной клавиатуры iPhone.
