@@ -16,7 +16,7 @@
 .help { padding:8px 0 8px 0; max-width:70ch; }
 .help p { margin:16px 0; }
 .help h3 { font-size:17px; margin-top:24px; }
-.breakdownButton { margin-top:16px; height:auto; min-height:44px; white-space:normal; }
+.breakdownButton { margin-top:16px; }
 .category { padding:16px 0; border-bottom:1px solid var(--line); display:grid; gap:4px; overflow-wrap:anywhere; }
 .category:first-child { padding-top:0; }
 .category:last-child { border:0; padding-bottom:0; }
@@ -32,7 +32,7 @@
 .reactions button { min-width:44px; min-height:44px; border:1px solid var(--line); background:var(--paper); color:var(--green); border-radius:12px; display:grid; place-items:center; cursor:pointer; }
 .reactions button[aria-pressed=true] { background:var(--pink); color:var(--ink); }
 .reactions button:disabled { opacity:.5; }
-.pagination { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-top:16px; }
+.pagination { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center; margin-top:16px; }
 .srOnly { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 @media(min-width:600px) { .dateFields { grid-template-columns:1fr 1fr; } .journalFilters { grid-template-columns:2fr 1fr 1fr; } }
 @media(min-width:1280px) {

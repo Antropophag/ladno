@@ -29,6 +29,7 @@ body {
   margin: 0;
   min-width: 0;
   min-height: 100dvh;
+  overflow-wrap: anywhere;
   background: var(--paper);
   font-size: 16px;
   line-height: 1.48;
@@ -64,8 +65,86 @@ body {
   color: var(--ink) !important;
 }
 .mantine-Button-root {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  height: auto;
+  min-width: 44px;
   min-height: 44px;
+  padding: 6px min(16px, var(--button-padding-x));
+  line-height: 1.3;
   border-radius: 12px;
+}
+.mantine-Button-inner,
+.mantine-Button-label {
+  height: auto;
+  min-width: 0;
+  white-space: normal;
+}
+.mantine-Tabs-tab {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.3;
+}
+.mantine-Tabs-list[data-grow] .mantine-Tabs-tab {
+  flex: 1 1 auto;
+}
+.mantine-ActionIcon-root,
+.mantine-CloseButton-root,
+.mantine-InputClearButton-root {
+  --cb-icon-size: 18px;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+.mantine-PasswordInput-wrapper {
+  --input-right-section-size: 44px;
+}
+.mantine-Select-wrapper:has([data-combined-clear-section]) {
+  --input-right-section-size: 72px;
+}
+.mantine-Select-section:has([data-combined-clear-section]) {
+  width: var(--input-right-section-size);
+}
+[data-combined-clear-section] [data-combobox-chevron] {
+  width: 18px;
+  height: 18px;
+}
+/* Keep both steppers in the field without splitting a single tap target in half. */
+.mantine-NumberInput-wrapper {
+  --input-right-section-size: 88px;
+}
+.mantine-NumberInput-controls {
+  flex-direction: row-reverse;
+  max-width: none;
+  height: 44px;
+}
+.mantine-NumberInput-control {
+  height: 44px;
+}
+.mantine-Checkbox-inner,
+.mantine-Checkbox-input {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+}
+.mantine-Checkbox-icon {
+  width: 18px;
+}
+.mantine-Checkbox-label,
+.mantine-Switch-body,
+.mantine-Select-option {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.mantine-Group-root[data-grow] > .mantine-TextInput-root:has(input[type="date"]) {
+  flex-basis: 160px;
+  max-width: 100%;
 }
 .demoBadge {
   width: max-content;
@@ -91,7 +170,15 @@ select {
   outline: 3px solid var(--green) !important;
   outline-offset: 3px;
 }
+button,
 a {
+  min-height: 44px;
+}
+a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  max-width: 100%;
   color: var(--green);
   text-underline-offset: 3px;
 }
@@ -137,7 +224,8 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 48px;
+  flex-wrap: wrap;
+  min-height: 48px;
 }
 .avatarPair {
   display: flex;
@@ -205,6 +293,8 @@ a {
 }
 .quick {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 51px;
   min-height: 142px;
   padding: 0;
   overflow: hidden;
@@ -217,7 +307,7 @@ a {
   background: transparent;
   color: var(--ink);
   text-align: left;
-  padding: 18px 42px 16px 16px;
+  padding: 18px 0 16px 16px;
   cursor: pointer;
 }
 .quickMain:disabled {
@@ -236,9 +326,7 @@ a {
   overflow-wrap: anywhere;
 }
 .detailBtn {
-  position: absolute;
-  right: 7px;
-  top: 7px;
+  margin-top: 7px;
   width: 44px;
   height: 44px;
   border: 0;
@@ -249,6 +337,7 @@ a {
   place-items: center;
 }
 .checkMark {
+  pointer-events: none;
   position: absolute;
   right: 14px;
   bottom: 12px;
@@ -256,6 +345,7 @@ a {
 }
 .list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 9px;
 }
 .row {
@@ -451,9 +541,19 @@ a {
 }
 .desktopGrid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
+@media (max-width: 1023px) {
+  html:has(.fab) {
+    scroll-padding-bottom: calc(164px + env(safe-area-inset-bottom));
+  }
+  .main:has(.fab) {
+    padding-bottom: calc(164px + env(safe-area-inset-bottom));
+  }
+}
 .fab {
+  padding: 0;
   position: fixed;
   right: 18px;
   bottom: calc(90px + env(safe-area-inset-bottom));
@@ -524,15 +624,15 @@ a {
   }
 }
 /* Principal form actions retain a full thumb-sized target. */
-.mantine-Button-root[data-variant="filled"] {
-  min-height: 48px;
+.mantine-Button-root:not([data-variant], .fab),
+.mantine-Button-root[data-variant="filled"]:not(.fab) {
+  min-height: max(48px, var(--button-height));
 }
 
 /* Shared task and appreciation surfaces. */
 button { cursor: pointer; }
 button:disabled { cursor: default; }
 input, textarea { caret-color: var(--green); }
-.mantine-ActionIcon-root { min-width: 44px; min-height: 44px; }
 .brand { font-size: 25px; font-weight: 600; letter-spacing: -.04em; }
 .side .brand { margin-bottom: 10px; }
 .hand { color: var(--muted); }
@@ -588,7 +688,7 @@ input, textarea { caret-color: var(--green); }
 .thanksEmpty h3 { margin:12px 0 6px; font-size:17px; }
 .thanksEmpty p { font-size:14px; color:var(--muted); margin:0 0 14px; }
 .thanksEmpty a { font-size:13px; }
-.feedPagination { display:flex; align-items:center; justify-content:space-between; padding:12px 0; font-size:13px; }
+.feedPagination { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; padding:12px 0; font-size:13px; }
 .achievements { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .achievement { display:flex; align-items:flex-start; gap:14px; padding:20px; border:1px solid var(--line); border-radius:14px; color:var(--muted); }
 .achievement > svg { flex-shrink:0; }
