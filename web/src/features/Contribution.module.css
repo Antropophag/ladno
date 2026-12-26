@@ -9,7 +9,8 @@
 .bar { display:flex; height:18px; overflow:hidden; border-radius:9px; background:var(--line); }
 .bar>span:first-child { background:var(--green); }
 .bar>span:last-child { background:var(--pink); }
-.coverage { font-size:14px; margin:16px 0 0; }
+.help a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; overflow-wrap:anywhere; }
+.help span + a { display:flex; width:fit-content; }
 .empty { font:600 22px/1.3 Inter,sans-serif; margin:4px 0 16px; }
 .explanation { font-size:14px; color:var(--muted); margin:16px 0 4px; }
 .help { padding:8px 0 8px 0; max-width:70ch; }
@@ -34,3 +35,7 @@
 .pagination { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-top:16px; }
 .srOnly { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 @media(min-width:600px) { .dateFields { grid-template-columns:1fr 1fr; } .journalFilters { grid-template-columns:2fr 1fr 1fr; } }
+@media(min-width:1280px) {
+  .controls { grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr) repeat(2,minmax(0,1fr)); align-items:end; }
+  .controls [role="alert"] { grid-column:1/-1; grid-row:2; }
+}

@@ -22,6 +22,15 @@ import { normalizeAllocation, type AllocationValue } from "./allocation";
 import { qk, useInvalidate } from "../lib/queries";
 import { ErrorBox, Loading, PageHead, Section } from "./Screen";
 
+const eventChanges = new Map([
+  ["create", "Запись создана"],
+  ["update", "Запись исправлена"],
+  ["cancel", "Запись отменена"],
+  ["rating", "Личная оценка сохранена"],
+  ["rating_backfill", "Добавлена личная оценка за прошлое действие"],
+  ["weight_backfill", "Применён согласованный вес"],
+]);
+
 export default function EventDetail({ me }: { me: Me }) {
   const { id } = useParams();
   const nav = useNavigate();
@@ -54,7 +63,7 @@ export default function EventDetail({ me }: { me: Me }) {
           id: number;
           action: string;
           created_at: string;
-          actor?: { name: string };
+          actor_id: number | null;
         }>
       >(`/events/${id}/history`),
   });
@@ -104,6 +113,7 @@ export default function EventDetail({ me }: { me: Me }) {
     },
     onSuccess: () => {
       void event.refetch();
+      void history.refetch();
       inv();
       editCtl.close();
     },
@@ -148,7 +158,9 @@ export default function EventDetail({ me }: { me: Me }) {
     <>
       <PageHead
         title={e.title_snapshot || e.title || "Действие"}
-        subtitle={e.occurred_on}
+        subtitle={new Date(e.occurred_on).toLocaleDateString("ru-RU", {
+          dateStyle: "long", timeZone: "UTC",
+        })}
         action={
           <ActionIcon
             variant="subtle"
@@ -215,17 +227,24 @@ export default function EventDetail({ me }: { me: Me }) {
       <Section title="История">
         {history.data?.items.length ? (
           <div className="paper list">
-            {history.data.items.map((h) => (
-              <div className="row" key={h.id}>
-                <div className="rowBody">
-                  <div>{h.action}</div>
-                  <div className="meta">
-                    {h.actor?.name} ·{" "}
-                    {new Date(h.created_at).toLocaleString("ru-RU")}
+            {history.data.items.map((h) => {
+              const author = [me.user, me.partner].find((m) => m?.id === h.actor_id)?.name;
+              return (
+                <div className="row" key={h.id}>
+                  <div className="rowBody">
+                    <div>{eventChanges.get(h.action) ?? "Изменение записи"}</div>
+                    <div className="meta">
+                      {author && `${author} · `}
+                      <time dateTime={h.created_at}>
+                        {new Date(h.created_at).toLocaleString("ru-RU", {
+                          dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow",
+                        })}
+                      </time>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="paper meta">Изменений пока не было.</div>

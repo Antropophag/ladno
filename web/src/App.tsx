@@ -57,6 +57,7 @@ import {
   ThanksPreview,
   ProgressPanel,
 } from "./features/Activity";
+import { ReportCoverage, pointsLabel } from "./features/ReportCoverage";
 import { periodBounds, shiftDay } from "./features/periods";
 import { openTodayTasks, todayTaskWindow, type AgendaItem } from "./features/todayTasks";
 import DeferredDrawer, { DrawerSelect } from "./features/DeferredDrawer";
@@ -694,7 +695,7 @@ function Today({ me }: { me: Me }) {
           <ThanksFeed me={me} compact />
           <Section
             title="Последние действия"
-            link={<NavLink to="/contribution">Открыть журнал</NavLink>}
+            link={<NavLink to="/contribution#journal">Открыть журнал</NavLink>}
           >
             {events.data?.items?.length ? (
               <div className="paper list">
@@ -1349,10 +1350,10 @@ function Balance({ report }: { report: Report }) {
   const [a, b] = report.members;
   if (!a || !b || a.pct == null)
     return (
-      <Empty
-        title="Пока нет оценённых действий"
-        text={`Учтено ${report.coverage.included} из ${report.coverage.total} действий.`}
-      />
+      <div className="paper">
+        <strong>Пока нет оценённых действий</strong>
+        <ReportCoverage report={report} />
+      </div>
     );
   const firstShare = `${a.pct.toFixed(1).replace(".", ",")}%`;
   const secondShare = `${b.pct?.toFixed(1).replace(".", ",")}%`;
@@ -1377,13 +1378,11 @@ function Balance({ report }: { report: Report }) {
         <span style={{ width: `${b.pct}%` }} />
       </div>
       <Group justify="space-between" mt="sm">
-        <span className="meta">{a.points} балла</span>
-        <span className="meta">{b.points} балла</span>
+        <span className="meta">{pointsLabel(a.points)}</span>
+        <span className="meta">{pointsLabel(b.points)}</span>
       </Group>
-      <div className="meta" style={{ marginTop: 12 }}>
-        Учтено {report.coverage.included} из {report.coverage.total} действий
-      </div>
-      {report.finance && (
+      <ReportCoverage report={report} />
+      {!!report.finance?.total && (
         <div className="meta">
           Сумма указана у {report.finance.with_amount} из {report.finance.total}{" "}
           финансовых записей: {money(report.finance.amount_minor)}
