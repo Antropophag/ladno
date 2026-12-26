@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { Button, Checkbox, Drawer } from '@mantine/core';
+import { Button, Checkbox } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, getError, json, type Category, type List, type Me, type Preset } from '../lib/api';
+import DeferredDrawer from './DeferredDrawer';
 import { PresetActions, usePresetActions } from './PresetActions';
 
 const examples = [
@@ -84,7 +85,7 @@ export default function StarterPicker({ presets, me }: { presets: Preset[]; me: 
           </Button>
         </div>
       )}
-      <Drawer
+      <DeferredDrawer
         opened={opened}
         onClose={close}
         position="bottom"
@@ -145,7 +146,7 @@ export default function StarterPicker({ presets, me }: { presets: Preset[]; me: 
             </Button>
           </>
         )}
-      </Drawer>
+      </DeferredDrawer>
     </>
   );
 }

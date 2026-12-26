@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Button, Group } from '@mantine/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, getError, json, uuid, type EventItem, type Me, type Preset } from '../lib/api';
-import { normalizeAllocation } from './AllocationPicker';
+import { normalizeAllocation } from './allocation';
 
 export function allocationLabel(preset: Preset, me: Me) {
   const allocation = normalizeAllocation(preset.default_allocations);
