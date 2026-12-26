@@ -1,0 +1,19 @@
+name: ladno-demo
+services:
+  app:
+    build: .
+    image: ladno:local
+    environment:
+      APP_ENV: development
+      PUBLIC_URL: http://127.0.0.1:${DEMO_PORT:-8081}
+      ALLOWED_HOSTS: 127.0.0.1,localhost
+      ALLOWED_ORIGINS: http://127.0.0.1:${DEMO_PORT:-8081}
+      DATABASE_PATH: /data/demo.sqlite3
+      STATIC_DIR: /app/web/dist
+      DEMO_MODE: 'true'
+    ports:
+      - '127.0.0.1:${DEMO_PORT:-8081}:8000'
+    volumes:
+      - demo_data:/data
+volumes:
+  demo_data:

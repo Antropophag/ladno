@@ -1,0 +1,86 @@
+version: 0
+provider:
+  name: github
+  configuration:
+    default-branch: main
+    runtime:
+      action: alchemmist/quality-graph@d604116778ac4ba3e5cd54faabc314e56c94c2bc
+
+profiles:
+  default:
+    # Playwright 1.56 does not support Ubuntu 26.04.
+    runner: ubuntu-24.04
+    setup:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: "false"
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+nodes:
+  graph:
+    title: Validate generated workflows
+    run: uvx --from quality-graph-cli==0.2.20 --with quality-graph-github==0.2.20 qg validate
+  static:
+    title: Ruff, ESLint and TypeScript
+    run: |
+      uvx ruff==0.17.8 check --select E9,F63,F7,F82,F401,F841,E722 server/app
+      cd web
+      npm ci
+      npm run lint
+      npm run typecheck
+  dependencies:
+    title: Dependency audit
+    run: |
+      npm audit --audit-level=high
+      npm audit --prefix web --audit-level=high
+      uv export --directory server --locked --no-dev --no-emit-project --no-hashes > "$RUNNER_TEMP/requirements.txt"
+      uvx pip-audit==2.10.1 --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
+  secrets:
+    title: Gitleaks
+    run: |
+      mkdir "$RUNNER_TEMP/source"
+      git archive HEAD | tar -xf - -C "$RUNNER_TEMP/source"
+      docker run --rm -v "$RUNNER_TEMP/source:/src:ro" zricethezav/gitleaks@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 dir /src --redact
+  container:
+    title: Docker build, restart and restore
+    run: |
+      docker build -t ladno:local .
+      make verify-container
+  backend:
+    title: API and database
+    run: uv run --directory server --locked --extra test pytest --cov=app --cov-fail-under=75 --junitxml=../backend.xml
+    results:
+      junit: backend.xml
+  frontend:
+    title: Web unit tests
+    run: |
+      cd web
+      npm ci
+      npm run test -- --coverage --coverage.thresholds.lines=55 --reporter=default --reporter=junit --outputFile.junit=../frontend.xml
+    results:
+      junit: frontend.xml
+  e2e:
+    title: Production build and browser tests
+    run: |
+      npm ci
+      npm ci --prefix web
+      npx playwright install --with-deps chromium webkit
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit --grep-invert 'zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
+    results:
+      junit: e2e.xml
+  activity:
+    # Separate server: the combined suites exceed ten logins per IP in five minutes.
+    title: Activity and extended browser scenarios
+    run: |
+      npm ci
+      npm ci --prefix web
+      npx playwright install --with-deps chromium webkit
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE=activity.xml npm run test:e2e -- --reporter=list,junit --grep 'zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
+    results:
+      junit: activity.xml

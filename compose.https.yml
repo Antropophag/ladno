@@ -1,0 +1,35 @@
+services:
+  app:
+    ports: !reset []
+    environment:
+      APP_ENV: production
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL to https://your-domain}
+      ALLOWED_ORIGINS: ${PUBLIC_URL:?Set PUBLIC_URL}
+      ALLOWED_HOSTS: ${DOMAIN:?Set DOMAIN},127.0.0.1
+      FORWARDED_ALLOW_IPS: 172.30.69.2
+      DEMO_MODE: 'false'
+    networks: [proxy]
+  caddy:
+    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      proxy:
+        ipv4_address: 172.30.69.2
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: 172.30.69.0/24
+volumes:
+  caddy_data:
+  caddy_config:

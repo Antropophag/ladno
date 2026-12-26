@@ -1,0 +1,36 @@
+.controls { display: grid; gap: 16px; }
+.periodNav { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items:center; gap:8px; text-align:center; text-transform:capitalize; }
+.dateFields,.journalFilters { display:grid; gap:12px; }
+.heading { font:600 22px/1.3 Inter,sans-serif; margin:32px 0 16px; }
+.names { display:flex; justify-content:space-between; gap:16px; margin-bottom:16px; }
+.names>div { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; }
+.names>div:last-child { text-align:right; }
+.percent { font-size:28px; font-weight:600; font-variant-numeric:tabular-nums; }
+.bar { display:flex; height:18px; overflow:hidden; border-radius:9px; background:var(--line); }
+.bar>span:first-child { background:var(--green); }
+.bar>span:last-child { background:var(--pink); }
+.coverage { font-size:14px; margin:16px 0 0; }
+.empty { font:600 22px/1.3 Inter,sans-serif; margin:4px 0 16px; }
+.explanation { font-size:14px; color:var(--muted); margin:16px 0 4px; }
+.help { padding:8px 0 8px 0; max-width:70ch; }
+.help p { margin:16px 0; }
+.help h3 { font-size:17px; margin-top:24px; }
+.breakdownButton { margin-top:16px; height:auto; min-height:44px; white-space:normal; }
+.category { padding:16px 0; border-bottom:1px solid var(--line); display:grid; gap:4px; overflow-wrap:anywhere; }
+.category:first-child { padding-top:0; }
+.category:last-child { border:0; padding-bottom:0; }
+.journalFilters { margin:16px 0; }
+.entry { padding:20px 0; border-bottom:1px solid var(--line); }
+.entry:first-child { padding-top:0; }
+.entry:last-child { border:0; padding-bottom:0; }
+.entryLink { color:var(--ink); text-decoration:none; display:flex; align-items:center; gap:8px; min-height:44px; }
+.entryLink strong { flex:1; overflow-wrap:anywhere; }
+.entryLink svg { flex-shrink:0; }
+.allocation { font-size:14px; margin:8px 0; color:var(--muted); }
+.reactions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.reactions button { min-width:44px; min-height:44px; border:1px solid var(--line); background:var(--paper); color:var(--green); border-radius:12px; display:grid; place-items:center; cursor:pointer; }
+.reactions button[aria-pressed=true] { background:var(--pink); color:var(--ink); }
+.reactions button:disabled { opacity:.5; }
+.pagination { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-top:16px; }
+.srOnly { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+@media(min-width:600px) { .dateFields { grid-template-columns:1fr 1fr; } .journalFilters { grid-template-columns:2fr 1fr 1fr; } }
