@@ -53,7 +53,7 @@ for (const [included, total] of [[0, 0], [0, 1], [4, 13]]) {
       await page.getByRole('link', { name: details }).click();
       await expect(page.getByRole('heading', { name: 'Не вошли в расчёт' })).toBeFocused();
       await expect(page.getByRole('link', { name: 'Проверить предложения общего веса' })).toHaveAttribute('href', '/us');
-      await expect(page.getByRole('link', { name: 'Предложить общий вес' }).first()).toHaveAttribute('href', '/presets/3');
+      await expect(page.getByRole('link', { name: 'Предложить общий вес' }).first()).toHaveAttribute('href', '/presets/3?backfill=7');
       await page.getByRole('button', { name: 'Скрыть записи' }).click();
     } else {
       await expect(page.getByText('За этот период нет основных действий.')).toBeVisible();
@@ -125,5 +125,79 @@ test('История: автор не исполнитель, московско
   await expect(rows.first().locator('.meta')).toHaveText(/^Полина · 27 декабря 2026.*01:30/);
   await expect(rows.nth(1).locator('.meta')).toHaveText(/^Тимофей · /);
   await expect(rows.last().locator('.meta')).toHaveText(/^27 декабря/);
+  await expectNoHorizontalOverflow(page);
+});
+
+
+for (const revision of [1, 2]) {
+  test(`Вес из отчёта: только исключённая запись версии ${revision}, без изменений на будущее`, async ({ page }) => {
+    const target = { ...event, definition_revision: revision, agreed_weight: null };
+    await page.route('**/api/reports/contribution?*', route => route.fulfill({ json: {
+      view: 'agreed', coverage: { included: 0, total: 1 }, excluded: [7],
+      members: [user, partner].map(m => ({ user_id: m.id, name: m.name, points: 0, pct: null })),
+    } }));
+    await page.route('**/api/events/7', route => route.fulfill({ json: target }));
+    await page.route('**/api/presets/3', route => route.fulfill({ json: { id: 3, version: 5, definition_revision: 2 } }));
+    await page.route('**/api/presets/3/history', route => route.fulfill({ json: {
+      definitions: [1, 2].map(n => ({ revision: n, title: event.title_snapshot, description: `Описание ${n}`, unit: 'Один раз', kind: 'chore', mode: 'base' })),
+      proposals: [],
+    } }));
+    await page.route('**/api/events?preset_id=3&*', route => route.fulfill({ json: {
+      items: [{ ...target, id: 8, occurred_on: '2026-12-27' }, target], total: 2,
+    } }));
+    const proposals: unknown[] = [];
+    await page.route('**/api/presets/3/weight-proposals', route => {
+      proposals.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: { id: 10 } });
+    });
+    await page.goto('/contribution#excluded');
+    await page.getByRole('link', { name: 'Предложить общий вес' }).click();
+    await expect(page.getByRole('region', { name: 'Заполнение прошлых оценок' })).toBeFocused();
+    await expect(page.getByText(`Описание ${revision}`)).toBeVisible();
+    await expect(page.getByText(/^26 декабря 2026/)).toBeVisible();
+    const scope = page.getByRole('textbox', { name: 'Область договорённости' });
+    await expect(scope).toHaveValue('Только прошлые');
+    await expect(scope).toBeDisabled();
+    await expect(page.getByText(/Текущий вес не изменится.*Выбрано прошлых записей: 1/)).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    expect(proposals).toEqual([]);
+    await page.getByRole('button', { name: 'Общий вес 3' }).click();
+    await page.getByRole('button', { name: 'Отправить партнёру' }).click();
+    await expect.poll(() => proposals).toEqual([{
+      scope: 'backfill_only', target_definition_revision: revision, backfill_event_ids: [7], value: 3, expected_version: 5,
+    }]);
+    await page.goto('/presets/3?backfill=999');
+    await expect(page.getByRole('alert')).toContainText('Проверьте отчёт');
+    await expect(page.getByRole('button', { name: 'Отправить партнёру' })).toHaveCount(0);
+  });
+}
+
+test('Без партнёра: приглашение не скрывает исключённые записи и причины', async ({ page }) => {
+  await page.route('**/api/auth/me', route => route.fulfill({ json: {
+    user, partner: null, household: { id: 1, name: 'Дом', version: 1 }, csrf_token: 'test',
+  } }));
+  await page.route('**/api/reports/contribution?*', route => route.fulfill({ json: {
+    view: new URL(route.request().url()).searchParams.get('view'), coverage: { included: 0, total: 1 }, excluded: [7],
+    members: [{ user_id: user.id, name: user.name, points: 0, pct: null }],
+  } }));
+  await page.route('**/api/events/7', route => route.fulfill({ json: { ...event, ratings_snapshot: { 1: 4 } } }));
+  await page.goto('/today');
+  const invite = page.getByRole('link', { name: 'Пригласить партнёра' });
+  await expect(invite).toHaveAttribute('href', '/us');
+  await page.getByRole('link', { name: 'Какие записи не вошли?' }).click();
+  const entry = page.getByRole('link', { name: event.title_snapshot });
+  await expect(entry).toHaveAttribute('href', '/events/7');
+  await expect(page.getByText('Вес ещё не согласован')).toBeVisible();
+  await page.getByRole('button', { name: 'Скрыть записи' }).click();
+  await page.getByRole('textbox', { name: 'Как считаем' }).click();
+  await page.getByRole('option', { name: 'По моей шкале' }).click();
+  await expect(invite).toBeVisible();
+  await expect(page.getByText('Для расчёта долей нужен второй участник.')).toBeVisible();
+  await page.getByRole('button', { name: 'Почему так?' }).click();
+  await expect(page.getByText(/Баллы — вес действия/)).toBeVisible();
+  await expect(entry).toBeVisible();
+  await expect(page.getByText('Нужна оценка второго участника.')).toBeVisible();
+  await expect(page.getByText(/Не хватает личной оценки:/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Поставить мою оценку' })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });

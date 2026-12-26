@@ -33,7 +33,7 @@ test('исполнители, благодарности, прочтение и 
   const task = await api<any>(contextA, '/tasks', { method: 'POST', data: { preset_id: first.id, assignee: me.partner.id } });
   await api(contextA, `/tasks/${task.id}/complete`, { method: 'POST', data: { expected_version: task.version, use_defaults: true, intent: 'quick', idempotency_key: randomUUID() } });
   await pageA.goto('/tasks');
-  await pageA.getByRole('button', { name: 'Завершённые' }).click();
+  await pageA.getByRole('button', { name: 'История', exact: true }).click();
   await expect(pageA.locator('.performer').filter({ hasText: me.user.name }).first()).toBeVisible();
   await pageB.goto('/today');
   const row = pageB.locator('.eventRow').filter({ hasText: first.title }).first();

@@ -150,7 +150,7 @@ test.describe.serial('два независимых пользователя', (
       await page.keyboard.press(tab);
       await page.keyboard.press('Enter');
       await expect(taskPanel.getByRole('button', { name: 'Сегодня', pressed: true })).toBeVisible();
-      await expect(taskPanel.getByRole('button', { name: 'Открытые', pressed: false })).toBeVisible();
+      await expect(taskPanel.getByRole('button', { name: 'Открытые', exact: true, pressed: false })).toBeVisible();
       await tasks.press('ArrowRight');
       const presets = page.getByRole('tabpanel', { name: 'Сохранённые действия' });
       await expect(presets).toBeVisible();

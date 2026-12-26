@@ -50,8 +50,9 @@ export default function Contribution({me}:{me:Me}) {
   const [search,setSearch]=useState('');
   const [page,setPage]=useState(0);
   const {hash}=useLocation();
-  const [showExcluded,setShowExcluded]=useState(hash==='#excluded');
-  const [explanation,setExplanation]=useState(false);
+  const [details,setDetails]=useState<'closed'|'excluded'|'help'>(hash==='#excluded'?'excluded':'closed');
+  const showExcluded=details!=='closed';
+  const explanation=details==='help';
   const [breakdown,setBreakdown]=useState(false);
   const [excludedLimit,setExcludedLimit]=useState(20);
   const bounds=periodBounds(kind,anchor,offset,from,through);
@@ -96,10 +97,13 @@ export default function Contribution({me}:{me:Me}) {
       <Select label="Категории отчёта" placeholder="Все категории" clearable value={category} onChange={setCategory} data={(categories.data?.items??[]).map(c=>({value:String(c.id),label:c.name}))}/>
     </div>
     <section><h2 className={styles.heading}>Доля учтённого вклада</h2>
-      {report.isLoading?<Loader aria-label="Загрузка отчёта"/>:report.isError?<ErrorNotice error={report.error}/>:report.data?<Shares report={report.data} expanded={showExcluded} onToggle={()=>setShowExcluded(x=>!x)}/>:null}
+      {report.isLoading?<Loader aria-label="Загрузка отчёта"/>:report.isError?<ErrorNotice error={report.error}/>:report.data?<Shares report={report.data} expanded={showExcluded} onToggle={()=>setDetails(showExcluded?'closed':'excluded')}/>:null}
+      <p className={styles.explanation}>{view==='agreed'?'В каждом действии используем вес, который вы приняли вместе.':`Ко всем действиям обоих применяем ${view==='mine'?'вашу личную оценку':`личную оценку ${me.partner?.name}`}. В обоих личных представлениях участвуют только записи с двумя личными оценками.`}</p>
+      <Button variant="subtle" leftSection={<HelpCircle size={18}/>} onClick={()=>setDetails(explanation?'closed':'help')} aria-expanded={explanation}>Почему так?</Button>
+      {explanation&&<div className={styles.help}><p>Баллы — вес действия × доля исполнителя. Для финансов это доля источника средств. Совместное действие даёт общий вес один раз: при весе 5 и долях 60/40 начисляется 3 и 2 балла.</p><p>Одно месячное действие с весом 5 даёт 5 баллов; тридцать выполнений с весом 1 — 30. Деньги не умножают баллы. Экстра и благодарности не меняют основной процент.</p><p>Покрытие считается по числу записей, не по времени или расходам. Процент не измеряет справедливость и качество отношений. Исторические оценки сохранены в записях.</p></div>}
       {showExcluded && (report.isLoading || excludedIds.length>0) && <div className={styles.help}>
         <h3 id="excluded" tabIndex={-1}>Не вошли в расчёт</h3>
-        {view==='agreed' && excludedIds.length>0 && <Link to="/us">Проверить предложения общего веса</Link>}
+        {me.partner && view==='agreed' && excludedIds.length>0 && <Link to="/us">Проверить предложения общего веса</Link>}
         {excluded.map((q,i)=>{
           const event=q.data;
           if (!event) return <p key={excludedIds[i]}>{q.isError?<span role="alert">Не удалось загрузить запись</span>:'Загружаем запись…'}</p>;
@@ -108,18 +112,16 @@ export default function Contribution({me}:{me:Me}) {
             <Link to={`/events/${event.id}`}>{event.title_snapshot}</Link> · {shortDate(event.occurred_on)}<br/>
             {view==='agreed' ? <>
               <span className="meta">Вес ещё не согласован</span>
-              {event.preset_id && <Link to={`/presets/${event.preset_id}`}>Предложить общий вес</Link>}
+              {me.partner && event.preset_id && <Link to={`/presets/${event.preset_id}?backfill=${event.id}`}>Предложить общий вес</Link>}
             </> : <>
-              <span className="meta">Не хватает личной оценки: {missing.map(m=>m.name).join(', ')}</span>
+              {!me.partner && <span className="meta">Нужна оценка второго участника. </span>}
+              {missing.length>0 && <span className="meta">Не хватает личной оценки: {missing.map(m=>m.name).join(', ')}</span>}
               {missing.includes(me.user) && <Link to={`/events/${event.id}`}>Поставить мою оценку</Link>}
             </>}
           </p>;
         })}
         {(report.data?.excluded?.length??0)>excludedLimit&&<Button variant="light" onClick={()=>setExcludedLimit(n=>n+20)}>Показать ещё</Button>}
       </div>}
-      <p className={styles.explanation}>{view==='agreed'?'В каждом действии используем вес, который вы приняли вместе.':`Ко всем действиям обоих применяем ${view==='mine'?'вашу личную оценку':`личную оценку ${me.partner?.name}`}. В обоих личных представлениях участвуют только записи с двумя личными оценками.`}</p>
-      <Button variant="subtle" leftSection={<HelpCircle size={18}/>} onClick={()=>setExplanation(x=>!x)} aria-expanded={explanation}>Почему так?</Button>
-      {explanation&&<div className={styles.help}><p>Баллы — вес действия × доля исполнителя. Для финансов это доля источника средств. Совместное действие даёт общий вес один раз: при весе 5 и долях 60/40 начисляется 3 и 2 балла.</p><p>Одно месячное действие с весом 5 даёт 5 баллов; тридцать выполнений с весом 1 — 30. Деньги не умножают баллы. Экстра и благодарности не меняют основной процент.</p><p>Покрытие считается по числу записей, не по времени или расходам. Процент не измеряет справедливость и качество отношений. Исторические оценки сохранены в записях.</p></div>}
     </section>
     <section><Button variant="subtle" className={styles.breakdownButton} onClick={()=>setBreakdown(x=>!x)} aria-expanded={breakdown}>{breakdown?'Скрыть':'Показать'} разбивку по категориям</Button>{breakdown&&<div className="paper">{perCategory.map((q,i)=><div key={shownCategories[i].id} className={styles.category}><strong>{shownCategories[i].name}</strong>{q.data?<><div>{q.data.members.map(m=>`${m.name}: ${pointsLabel(m.points)}`).join(' · ')}</div><span className="meta">Учтено {q.data.coverage.included} из {q.data.coverage.total}</span></>:q.isError?<ErrorNotice error={q.error}/>:<Loader size="sm"/>}</div>)}</div>}</section>
     <section><h2 className={styles.heading} id="journal" tabIndex={-1}>Журнал за период</h2><p className="meta">Фильтры журнала ниже не меняют общую долю.</p><div className={styles.journalFilters}><TextInput label="Поиск в журнале" placeholder="Название или комментарий" leftSection={<Search size={18}/>} value={search} onChange={e=>setSearch(e.currentTarget.value)}/><Select label="Кому засчитано · журнал" placeholder="Обоим участникам" clearable value={who} onChange={setWho} data={members.map(m=>({value:String(m.id),label:m.name}))}/><Select label="Тип действий · журнал" placeholder="Основные и экстра" clearable value={mode} onChange={setMode} data={[{value:'base',label:'Основные'},{value:'extra',label:'Экстра'}]}/></div>

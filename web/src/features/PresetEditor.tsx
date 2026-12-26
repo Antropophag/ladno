@@ -26,8 +26,24 @@ import { ErrorBox, Loading, PageHead } from "./Screen";
 export default function PresetEditor({ me }: { me: Me }) {
   const { id } = useParams();
   const nav = useNavigate();
-  const createExtra =
-    new URLSearchParams(useLocation().search).get("mode") === "extra";
+  const params = new URLSearchParams(useLocation().search);
+  const backfill = params.get("backfill");
+  if (id && backfill !== null) {
+    return (
+      <>
+        <PageHead
+          title="Вес прошлой записи"
+          action={<ActionIcon variant="subtle" aria-label="Закрыть" onClick={() => nav(-1)}><X /></ActionIcon>}
+        />
+        <BackfillPanel key={`${id}:${backfill}`} presetId={Number(id)} eventId={Number(backfill)} me={me} />
+      </>
+    );
+  }
+  return <PresetFormEditor me={me} id={id} createExtra={params.get("mode") === "extra"} />;
+}
+
+function PresetFormEditor({ me, id, createExtra }: { me: Me; id?: string; createExtra: boolean }) {
+  const nav = useNavigate();
   const categories = useQuery({
     queryKey: qk.categories,
     queryFn: () => allPages<Category>("/categories"),

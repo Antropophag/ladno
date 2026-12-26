@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   ActionIcon,
@@ -457,7 +457,25 @@ function AuthFrame({
     </main>
   );
 }
+// Keep navigation and the session draft provider mounted if a split bundle fails.
+class ScreenBoundary extends Component<{ children: React.ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="paper" role="alert">
+        <p>Не удалось открыть раздел. Проверьте соединение и перезагрузите страницу или выберите другой раздел.</p>
+        <Button onClick={() => window.location.reload()}>Перезагрузить страницу</Button>
+      </div>
+    );
+  }
+}
+
 function Shell({ me }: { me: Me }) {
+  const { pathname } = useLocation();
   return (
     <div className="shell">
       {me.demo && <div className="demoBadge">Демо · данные вымышлены</div>}
@@ -471,6 +489,7 @@ function Shell({ me }: { me: Me }) {
         </nav>
       </aside>
       <main className="main">
+        <ScreenBoundary key={pathname}>
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/today" element={<Today me={me} />} />
@@ -487,6 +506,7 @@ function Shell({ me }: { me: Me }) {
             <Route path="*" element={<Navigate to="/today" replace />} />
           </Routes>
         </Suspense>
+        </ScreenBoundary>
       </main>
       <nav className="bottomNav" aria-label="Основные разделы">
         {nav.map(([to, label, I]) => (
@@ -1007,7 +1027,7 @@ function Tasks({ me }: { me: Me }) {
     today: { label: "Сегодня", title: "Задачи на сегодня", empty: "На сегодня задач нет" },
     week: { label: "7 дней", title: "Задачи на 7 дней", empty: "На ближайшие 7 дней задач нет" },
     undated: { label: "Без даты", title: "Задачи без даты", empty: "Нет задач без даты" },
-    history: { label: "Завершённые", title: "Завершённые задачи", empty: "Нет завершённых задач" },
+    history: { label: "История", title: "Выполненные и пропущенные задачи", empty: "Нет выполненных или пропущенных задач" },
   };
   const presetFilters: Record<string, { label: string; title: string; empty: string }> = {
     active: { label: "Активные", title: "Активные действия", empty: "Нет активных действий" },

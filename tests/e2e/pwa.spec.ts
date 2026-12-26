@@ -44,6 +44,28 @@ test('Холодный старт «Сегодня» <500 кБ JS, затем п
   expect(cachedScripts.length).toBeGreaterThan(0);
 });
 
+test.describe('Без установленного сервис-воркера', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('Если модуль не загрузился, можно вернуться на Сегодня', async ({ page }) => {
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/auth/me') return route.fulfill({ json: {
+        user: { id: 1, name: 'Полина' }, partner: null,
+        household: { id: 1, name: 'Дом', version: 1 }, csrf_token: 'test',
+      } });
+      if (path === '/api/setup/status') return route.fulfill({ json: { setup_required: false } });
+      return route.fulfill({ status: 503, json: {} });
+    });
+    await page.route('**/Shopping-*.js', route => route.abort());
+    await page.goto('/shopping');
+    await expect(page.getByRole('alert')).toContainText('Не удалось открыть раздел');
+    await expect(page.getByRole('button', { name: 'Перезагрузить страницу' })).toBeVisible();
+    await page.getByRole('link', { name: 'Сегодня' }).click();
+    await expect(page.getByRole('heading', { name: 'Сегодня', exact: true })).toBeVisible();
+  });
+});
+
 test('Новая версия ждёт подтверждения, затем обновляет страницу', async ({ page }) => {
   // Install the production worker under a different URL before the app registers /sw.js.
   await page.goto('/offline.html');

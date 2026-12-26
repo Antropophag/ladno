@@ -45,9 +45,9 @@ test('Разовые задачи: пустая история и возврат
   await dates.getByLabel('До').fill('2028-03-10');
   await filters.getByRole('button', { name: 'Сегодня' }).click();
   await expect(page.getByText('На сегодня задач нет')).toBeVisible();
-  await filters.getByRole('button', { name: 'Завершённые' }).click();
-  await expect(page.getByRole('heading', { name: 'Завершённые задачи · 0' })).toBeVisible();
-  await expect(page.getByText('Нет завершённых задач')).toBeVisible();
+  await filters.getByRole('button', { name: 'История' }).click();
+  await expect(page.getByRole('heading', { name: 'Выполненные и пропущенные задачи · 0' })).toBeVisible();
+  await expect(page.getByText('Нет выполненных или пропущенных задач')).toBeVisible();
   await expect(page.getByText('Нет открытых задач')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Готово: Помыть пол' })).toBeVisible();
   await page.getByRole('button', { name: 'Показать все открытые задачи' }).click();

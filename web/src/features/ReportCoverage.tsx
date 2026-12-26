@@ -22,6 +22,7 @@ export function ReportCoverage({ report, expanded, onToggle }: CoverageProps) {
   const { included, total } = report.coverage;
   const missing = total - included;
   const actions = plurals.select(missing) === 'one' ? 'действия' : 'действий';
+  const solo = report.members.length === 1;
   const reason = report.view === 'personal'
     ? 'не хватает одной или обеих личных оценок.'
     : 'ещё не согласован вес.';
@@ -30,11 +31,13 @@ export function ReportCoverage({ report, expanded, onToggle }: CoverageProps) {
   return <div className={styles.coverage}>
     <strong>Учтено {included} из {total} действий</strong>
     {!total && <div>За этот период нет основных действий.</div>}
+    {solo && <>
+      <div>Для расчёта долей нужен второй участник.</div>
+      <Link to="/us">Пригласить партнёра</Link>
+    </>}
     {missing > 0 && <>
-      <div>Для {missing} {actions} {reason}</div>
-      {report.members.length < 2 ? (
-        <Link to="/us">Пригласить партнёра</Link>
-      ) : onToggle ? (
+      {(!solo || report.view !== 'personal') && <div>Для {missing} {actions} {reason}</div>}
+      {onToggle ? (
         <Button variant="subtle" onClick={onToggle} aria-expanded={expanded}>
           {expanded ? 'Скрыть записи' : details}
         </Button>
