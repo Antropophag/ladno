@@ -5,6 +5,7 @@ import {
   Avatar,
   Button,
   Group,
+  NativeSelect,
   PasswordInput,
   Switch,
   Tabs,
@@ -59,6 +60,7 @@ import {
 import { periodBounds, shiftDay } from "./features/periods";
 import { openTodayTasks, todayTaskWindow, type AgendaItem } from "./features/todayTasks";
 import DeferredDrawer, { DrawerSelect } from "./features/DeferredDrawer";
+import taskStyles from "./features/Tasks.module.css";
 import StarterPicker from "./features/StarterPicker";
 import {
   allocationLabel,
@@ -971,7 +973,9 @@ function Tasks({ me }: { me: Me }) {
   const [tab, setTab] = useState(
     !draft && params.get("tab") === "presets" ? "presets" : "tasks",
   );
+  const searchInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
   const [taskFilter, setTaskFilter] = useState("open");
   const [presetFilter, setPresetFilter] = useState("active");
   const previewRange = params.get("period") === "today" ? todayTaskWindow() : null;
@@ -985,6 +989,11 @@ function Tasks({ me }: { me: Me }) {
     queryKey: ["presets", "catalog"],
     queryFn: () => allPages<Preset>("/presets?include_archived=true"),
   });
+  const categories = useQuery({
+    queryKey: ["categories", "catalog"],
+    queryFn: () => allPages<Category>("/categories?include_archived=true"),
+    enabled: tab === "presets",
+  });
   const agenda = useQuery({
     queryKey: ["agenda", agendaFrom, agendaTo],
     queryFn: () =>
@@ -992,26 +1001,54 @@ function Tasks({ me }: { me: Me }) {
   });
   const presetActions = usePresetActions(presets.data?.items ?? []);
   const [taskOpen, taskCtl] = useDisclosure(!!draft);
+  const taskFilters: Record<string, { label: string; title: string; empty: string }> = {
+    open: { label: "Открытые", title: "Открытые задачи", empty: "Нет открытых задач" },
+    today: { label: "Сегодня", title: "Задачи на сегодня", empty: "На сегодня задач нет" },
+    week: { label: "7 дней", title: "Задачи на 7 дней", empty: "На ближайшие 7 дней задач нет" },
+    undated: { label: "Без даты", title: "Задачи без даты", empty: "Нет задач без даты" },
+    history: { label: "Завершённые", title: "Завершённые задачи", empty: "Нет завершённых задач" },
+  };
+  const presetFilters: Record<string, { label: string; title: string; empty: string }> = {
+    active: { label: "Активные", title: "Активные действия", empty: "Нет активных действий" },
+    base: { label: "Основные", title: "Основные действия", empty: "Нет основных действий" },
+    extra: { label: "Экстра", title: "Экстра-действия", empty: "Нет экстра-действий" },
+    archive: { label: "Архив", title: "Действия в архиве", empty: "Архив пуст" },
+  };
+  const visibleTasks = tasks.data?.items.filter((task) => taskMatches(task, taskFilter)) ?? [];
+  const query = search.trim();
+  const visiblePresets = presets.data?.items.filter((preset) => {
+    if (Boolean(preset.archived_at) !== (presetFilter === "archive")) return false;
+    if (presetFilter === "base" || presetFilter === "extra") {
+      if (preset.mode !== presetFilter) return false;
+    }
+    if (category && String(preset.category_id) !== category) return false;
+    return preset.title.toLowerCase().includes(query.toLowerCase());
+  }) ?? [];
+  const resetPresets = () => {
+    setSearch("");
+    setCategory("");
+    setPresetFilter("active");
+    searchInput.current?.focus();
+  };
   return (
     <>
       <PageHead
         title="Дела"
         subtitle="Планы отдельно, выполненные действия отдельно"
       />
-      <Tabs value={tab} onChange={(v) => setTab(v || "tasks")} keepMounted={false}>
-        <Tabs.List grow aria-label="Дела">
+      <Tabs
+        value={tab}
+        onChange={(v) => setTab(v || "tasks")}
+        keepMounted={false}
+        classNames={{ tab: taskStyles.tab, panel: taskStyles.panel }}
+      >
+        <Tabs.List aria-label="Дела">
           <Tabs.Tab value="tasks">Задачи</Tabs.Tab>
           <Tabs.Tab value="presets">Сохранённые действия</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="tasks">
-          <div className="filters" style={{ marginTop: 18 }}>
-            {[
-              ["open", "Открытые"],
-              ["today", "Сегодня"],
-              ["week", "7 дней"],
-              ["undated", "Без даты"],
-              ["history", "Завершённые"],
-            ].map(([value, label]) => (
+          <div className={taskStyles.filters} role="group" aria-label="Разовые задачи">
+            {Object.entries(taskFilters).map(([value, { label }]) => (
               <button
                 key={value}
                 className="filter"
@@ -1022,25 +1059,30 @@ function Tasks({ me }: { me: Me }) {
               </button>
             ))}
           </div>
-          <Section title="Актуальные">
-            {tasks.data?.items?.filter((t) => taskMatches(t, taskFilter))
-              .length ? (
+          <Section title={taskFilters[taskFilter].title + (tasks.isSuccess ? ` · ${visibleTasks.length}` : "")}>
+            {tasks.isLoading ? (
+              <Loading />
+            ) : tasks.isError ? (
+              <ErrorBox error={tasks.error} />
+            ) : visibleTasks.length ? (
               <div className="paper list">
-                {tasks.data.items
-                  .filter((t) => taskMatches(t, taskFilter))
-                  .map((t) => (
-                    <TaskRow key={t.id} task={t} me={me} />
-                  ))}
+                {visibleTasks.map((task) => (
+                  <TaskRow key={task.id} task={task} me={me} />
+                ))}
               </div>
+            ) : taskFilter === "open" ? (
+              <Empty title="Нет открытых задач" text="Добавьте разовую задачу кнопкой «+»." />
             ) : (
-              <Empty
-                title="Нет открытых задач"
-                text="Добавьте разовое дело или расписание к сохранённому действию."
-              />
+              <div className="paper" role="status">
+                <div className="rowTitle">{taskFilters[taskFilter].empty}</div>
+                <button className={taskStyles.reset} onClick={() => setTaskFilter("open")}>
+                  Показать все открытые задачи
+                </button>
+              </div>
             )}
           </Section>
           <Section title="Повторения">
-            <Group grow mb="sm">
+            <div className={taskStyles.dates} role="group" aria-label="Период повторений">
               <TextInput
                 type="date"
                 label="С"
@@ -1054,8 +1096,12 @@ function Tasks({ me }: { me: Me }) {
                 value={agendaTo}
                 onChange={(e) => setAgendaTo(e.currentTarget.value)}
               />
-            </Group>
-            {agenda.data?.items.length ? (
+            </div>
+            {agenda.isLoading ? (
+              <Loading />
+            ) : agenda.isError ? (
+              <ErrorBox error={agenda.error} />
+            ) : agenda.data?.items.length ? (
               <div className="paper list">
                 {agenda.data.items.map((a) => (
                   <AgendaRow key={`${a.preset.id}-${a.due_date}`} item={a} me={me} />
@@ -1063,8 +1109,8 @@ function Tasks({ me }: { me: Me }) {
               </div>
             ) : (
               <Empty
-                title="Повторений нет"
-                text="Добавьте расписание к сохранённому действию."
+                title="За этот период повторений нет"
+                text="Выберите другие даты или добавьте расписание к сохранённому действию."
               />
             )}
           </Section>
@@ -1082,21 +1128,30 @@ function Tasks({ me }: { me: Me }) {
           />
         </Tabs.Panel>
         <Tabs.Panel value="presets">
-          <TextInput
-            mt="lg"
-            leftSection={<Search size={18} />}
-            placeholder="Найти действие"
-            aria-label="Поиск сохранённых действий"
-            value={search}
-            onChange={(e) => setSearch(e.currentTarget.value)}
-          />
-          <div className="filters" style={{ marginTop: 12 }}>
-            {[
-              ["active", "Активные"],
-              ["base", "Основные"],
-              ["extra", "Экстра"],
-              ["archive", "Архив"],
-            ].map(([value, label]) => (
+          <div className={taskStyles.fields}>
+            <TextInput
+              ref={searchInput}
+              leftSection={<Search size={18} />}
+              placeholder="Найти действие"
+              label="Поиск сохранённых действий"
+              value={search}
+              onChange={(e) => setSearch(e.currentTarget.value)}
+            />
+            <NativeSelect
+              label="Категория"
+              value={category}
+              disabled={!categories.data}
+              onChange={(e) => setCategory(e.currentTarget.value)}
+            >
+              <option value="">Все категории</option>
+              {categories.data?.items.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </NativeSelect>
+          </div>
+          {categories.isError && <ErrorBox error={categories.error} />}
+          <div className={taskStyles.filters} role="group" aria-label="Сохранённые действия">
+            {Object.entries(presetFilters).map(([value, { label }]) => (
               <button
                 key={value}
                 className="filter"
@@ -1106,49 +1161,51 @@ function Tasks({ me }: { me: Me }) {
                 {label}
               </button>
             ))}
+            {(search || category || presetFilter !== "active") && (
+              <button className={taskStyles.reset} onClick={resetPresets}>
+                Сбросить фильтры
+              </button>
+            )}
           </div>
-          <Section title="Ваши действия">
+          <Section title={presetFilters[presetFilter].title + (presets.isSuccess ? ` · ${visiblePresets.length}` : "")}>
             {presets.isLoading ? (
               <Loading />
             ) : presets.isError ? (
               <ErrorBox error={presets.error} />
-            ) : presets.data?.items.length ? (
+            ) : visiblePresets.length ? (
               <div className="paper list">
                 {presetFilter !== "archive" && <div className="meta">На «Сегодня» можно закрепить до четырёх дел. Это ваш личный выбор.</div>}
-                {presets.data.items
-                  .filter((p) =>
-                    p.title.toLowerCase().includes(search.toLowerCase()),
-                  )
-                  .filter((p) =>
-                    presetFilter === "active"
-                      ? !p.archived_at
-                      : presetFilter === "archive"
-                        ? !!p.archived_at
-                        : p.mode === presetFilter && !p.archived_at,
-                  )
-                  .map((p) => (
-                    <div className="row" key={p.id}>
-                      <div className="rowBody">
-                        <div className="rowTitle">{p.title}</div>
-                        <div className="meta">
-                          {p.unit} ·{" "}
-                          {p.mode === "extra" ? "Экстра" : "Основное"} ·{" "}
-                          {p.active_agreed_weight
-                            ? `Вес ${p.active_agreed_weight}`
-                            : "Без общего веса"}
-                        </div>
-                        {!p.archived_at && <PresetActions preset={p} me={me} actions={presetActions} />}
+                {visiblePresets.map((p) => (
+                  <div className="row" key={p.id}>
+                    <div className="rowBody">
+                      <div className="rowTitle">{p.title}</div>
+                      <div className="meta">
+                        {p.unit} ·{" "}
+                        {p.mode === "extra" ? "Экстра" : "Основное"} ·{" "}
+                        {p.active_agreed_weight
+                          ? `Вес ${p.active_agreed_weight}`
+                          : "Без общего веса"}
                       </div>
-                      <ActionIcon
-                        variant="subtle"
-                        color="forest"
-                        aria-label={`Изменить: ${p.title}`}
-                        onClick={() => nav(`/presets/${p.id}`)}
-                      >
-                        <Pencil size={18} />
-                      </ActionIcon>
+                      {!p.archived_at && <PresetActions preset={p} me={me} actions={presetActions} />}
                     </div>
-                  ))}
+                    <ActionIcon
+                      variant="subtle"
+                      color="forest"
+                      aria-label={`Изменить: ${p.title}`}
+                      onClick={() => nav(`/presets/${p.id}`)}
+                    >
+                      <Pencil size={18} />
+                    </ActionIcon>
+                  </div>
+                ))}
+              </div>
+            ) : query || category || presetFilter !== "active" || presets.data?.items.length ? (
+              <div className="paper rowTitle" role="status">
+                {query
+                  ? `По запросу «${query}» ничего не найдено`
+                  : category
+                    ? "В этой категории нет подходящих действий"
+                    : presetFilters[presetFilter].empty}
               </div>
             ) : (
               <Empty
