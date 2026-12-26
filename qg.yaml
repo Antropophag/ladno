@@ -45,6 +45,16 @@ nodes:
       npm ci
       npm ci --prefix web
       npx playwright install --with-deps chromium webkit
-      PLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit --grep-invert 'zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
     results:
       junit: e2e.xml
+  activity:
+    # Separate server: the combined suites exceed ten logins per IP in five minutes.
+    title: Activity and extended browser scenarios
+    run: |
+      npm ci
+      npm ci --prefix web
+      npx playwright install --with-deps chromium webkit
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE=activity.xml npm run test:e2e -- --reporter=list,junit --grep 'zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec'
+    results:
+      junit: activity.xml

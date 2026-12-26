@@ -43,7 +43,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 32e89122995ed431be8fcc3bf6ac52bd99257dca1d60ee404e942066f9db3072
+          graph-digest: bc4d665188624a4fd6b9a83b6580f5bece6df1edde2a65c6b397d96ea224d17c
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -92,7 +92,7 @@ jobs:
           adapter: junit
           report-path: backend.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 32e89122995ed431be8fcc3bf6ac52bd99257dca1d60ee404e942066f9db3072
+          graph-digest: bc4d665188624a4fd6b9a83b6580f5bece6df1edde2a65c6b397d96ea224d17c
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -147,7 +147,7 @@ jobs:
           adapter: junit
           report-path: frontend.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 32e89122995ed431be8fcc3bf6ac52bd99257dca1d60ee404e942066f9db3072
+          graph-digest: bc4d665188624a4fd6b9a83b6580f5bece6df1edde2a65c6b397d96ea224d17c
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -187,7 +187,7 @@ jobs:
 
           npx playwright install --with-deps chromium webkit
 
-          PLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit --grep-invert ''zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec''
 
           '
         name: Run Production build and browser tests
@@ -204,7 +204,7 @@ jobs:
           adapter: junit
           report-path: e2e.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 32e89122995ed431be8fcc3bf6ac52bd99257dca1d60ee404e942066f9db3072
+          graph-digest: bc4d665188624a4fd6b9a83b6580f5bece6df1edde2a65c6b397d96ea224d17c
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -217,6 +217,63 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Enforce Production build and browser tests result
+        if: always()
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.quality-result.outputs.exit-code }}
+        run: exit "${EXIT_CODE:-2}"
+  activity:
+    name: Activity and extended browser scenarios
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: 'false'
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: 'npm ci
+
+          npm ci --prefix web
+
+          npx playwright install --with-deps chromium webkit
+
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE=activity.xml npm run test:e2e -- --reporter=list,junit --grep ''zz-advanced\.spec|zzz-evidence\.spec|zzzz-activity\.spec''
+
+          '
+        name: Run Activity and extended browser scenarios
+        id: quality-command
+        continue-on-error: true
+      - name: Collect Activity and extended browser scenarios result
+        id: quality-result
+        if: always()
+        uses: alchemmist/quality-graph@d604116778ac4ba3e5cd54faabc314e56c94c2bc
+        with:
+          operation: collect
+          node-id: activity
+          title: Activity and extended browser scenarios
+          adapter: junit
+          report-path: activity.xml
+          command-outcome: ${{ steps.quality-command.outcome }}
+          graph-digest: bc4d665188624a4fd6b9a83b6580f5bece6df1edde2a65c6b397d96ea224d17c
+          approval-findings: 'true'
+          approval-files: 'false'
+          approval-node: 'false'
+      - name: Upload Activity and extended browser scenarios result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-result-activity-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-graph/activity.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce Activity and extended browser scenarios result
         if: always()
         shell: bash
         env:
