@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { baseURL } from './origin';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { accountB, api, setupHousehold, twoContexts } from './helpers';
+import { accountB, api, expectAccessibleControls, setupHousehold, twoContexts } from './helpers';
 
 test.describe.serial('два независимых пользователя', () => {
   let contextA: BrowserContext;
@@ -13,12 +14,64 @@ test.describe.serial('два независимых пользователя', (
   test.beforeAll(async ({ browser, browserName }) => {
     test.skip(browserName !== 'chromium', 'Полный stateful сценарий выполняется в Chromium; WebKit проверяется visual.spec.ts');
     ({ contextA, contextB, pageA, pageB } = await twoContexts(browser));
+    await pageA.setViewportSize({ width: 390, height: 844 });
+    await pageB.setViewportSize({ width: 390, height: 844 });
     await setupHousehold(pageA);
 
+    await test.step('Первое дело: добавить без оценок, закрепить и отметить без редактора', async () => {
+      await pageA.getByRole('button', { name: 'Выбрать стартовые действия' }).click();
+      await pageA.getByRole('checkbox', { name: 'Вынести мусор' }).check();
+      await contextA.setOffline(true);
+      try {
+        await pageA.getByRole('button', { name: 'Добавить выбранные · 1' }).click();
+        await expect(pageA.getByRole('dialog').getByRole('alert')).toContainText('Нет связи');
+        await pageA.keyboard.press('Escape');
+        await expect(pageA.getByRole('dialog')).toBeHidden();
+      } finally {
+        await contextA.setOffline(false);
+      }
+      await pageA.getByRole('button', { name: 'Выбрать стартовые действия' }).click();
+      await expect(pageA.getByRole('checkbox', { name: 'Вынести мусор' })).toBeChecked();
+      await pageA.getByRole('button', { name: 'Добавить выбранные · 1' }).click();
+      await expect(pageA.getByText('Добавлено: 1')).toBeVisible();
+      const { items } = await api<any>(contextA, '/presets');
+      expect(items).toMatchObject([{ title: 'Вынести мусор', favorite: false, ratings: {}, active_agreed_weight: null }]);
+      expect((await api<any>(contextA, '/events')).total).toBe(0);
+      await pageA.getByRole('button', { name: 'В быстрые отметки: Вынести мусор' }).click();
+      await expect(pageA.getByRole('button', { name: 'Убрать из быстрых: Вынести мусор', pressed: true })).toBeVisible();
+      await pageA.getByRole('button', { name: 'Отметить сейчас: Вынести мусор' }).click();
+      await expect(pageA.getByRole('status')).toContainText('«Вынести мусор» отмечено');
+      await pageA.reload();
+      await expect(pageA.getByRole('button', { name: 'Отметить: Вынести мусор' })).toBeVisible();
+    });
+
+    await test.step('Неполная ссылка не предлагает регистрацию', async () => {
+      await pageB.goto('/join');
+      await expect(pageB.getByRole('heading', { name: 'Ссылка неполная', level: 1 })).toBeVisible();
+      await expect(pageB.getByText(/новую ссылку.*«Мы»/)).toBeVisible();
+      await expect(pageB.getByLabel('Ваше имя')).toHaveCount(0);
+      await pageB.getByRole('link', { name: 'Войти' }).click();
+      await expect(pageB.getByRole('heading', { name: 'Вход', level: 1 })).toBeVisible();
+    });
     await pageA.getByRole('link', { name: 'Мы' }).click();
-    await pageA.getByRole('button', { name: 'Создать приглашение' }).click();
+    const createInvite = pageA.getByRole('button', { name: 'Создать приглашение' });
+    await expect(createInvite).toBeInViewport();
+    await createInvite.click();
     const invite = await pageA.getByLabel('Ссылка действует 48 часов').inputValue();
+    const copy = pageA.getByRole('button', { name: 'Скопировать ссылку' });
+    await pageA.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async () => { throw new Error('denied'); } },
+    }));
+    await copy.click();
+    await expect(pageA.getByRole('status')).toContainText('Скопируйте ссылку вручную');
+    await pageA.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async () => {} },
+    }));
+    await copy.click();
+    await expect(pageA.getByRole('status')).toContainText('Ссылка скопирована');
     await pageB.goto(invite);
+    await expect(pageB.getByRole('heading', { name: 'Присоединиться к пространству', level: 1 })).toBeVisible();
+    await expect(pageB.getByText('Не меньше 12 символов')).toBeVisible();
     await pageB.getByLabel('Ваше имя').fill(accountB.name);
     await pageB.getByLabel('Логин').fill(accountB.login);
     await pageB.getByLabel('Пароль').fill(accountB.password);
@@ -27,12 +80,82 @@ test.describe.serial('два независимых пользователя', (
 
     const meA = await api<any>(contextA, '/auth/me');
     users = [meA.user, meA.partner];
+    await test.step('Партнёр отмечает общее дело со своим избранным', async () => {
+      await expect(pageB.getByRole('button', { name: 'Выбрать стартовые действия' })).toHaveCount(0);
+      await pageB.getByRole('link', { name: 'Выбрать из общих действий' }).click();
+      await expect(pageB.getByText('Выполняет Тимофей')).toBeVisible();
+      const favorite = pageB.getByRole('button', { name: 'В быстрые отметки: Вынести мусор' });
+      await expect(favorite).toHaveAttribute('aria-pressed', 'false');
+      await pageB.getByRole('button', { name: 'Отметить: Вынести мусор' }).click();
+      await expect(pageB.getByRole('status')).toContainText('«Вынести мусор» отмечено');
+      const { items: presets } = await api<any>(contextB, '/presets');
+      expect(presets).toMatchObject([{ favorite: false, ratings: {} }]);
+      expect((await api<any>(contextA, '/presets')).items).toMatchObject([{ favorite: true }]);
+      await favorite.click();
+      await expect(pageB.getByRole('button', { name: 'Убрать из быстрых: Вынести мусор', pressed: true })).toBeVisible();
+      const { items: events } = await api<any>(contextB, '/events');
+      expect(events).toHaveLength(2);
+      for (const user of users) {
+        expect(events).toContainEqual(expect.objectContaining({
+          preset_id: presets[0].id, recorded_by: user.id, allocations: { [user.id]: 10000 },
+        }));
+      }
+      const undo = pageB.getByRole('button', { name: 'Отменить отметку: Вынести мусор' });
+      await expect(undo).toBeVisible();
+      await undo.click();
+      await expect(undo).toBeHidden();
+      const remaining = await api<any>(contextA, '/events');
+      expect(remaining.items).toMatchObject([{ recorded_by: users[0].id }]);
+      await pageB.goto('/today');
+      await expect(pageB.getByRole('button', { name: 'Отметить: Вынести мусор' })).toBeVisible();
+      const [event] = remaining.items;
+      await api(contextA, `/events/${event.id}/cancel`, { method: 'POST', data: { expected_version: event.version } });
+      for (const context of [contextA, contextB]) {
+        await api(context, `/presets/${presets[0].id}/favorite`, { method: 'PUT', data: { favorite: false } });
+      }
+      await api(contextA, `/presets/${presets[0].id}/archive`, { method: 'POST', data: { expected_version: presets[0].version } });
+    });
     categories = (await api<any>(contextA, '/categories')).items;
   });
 
   test.afterAll(async () => {
     await contextA?.close();
     await contextB?.close();
+  });
+
+  test('оба участника переключают вкладки и фильтры, закрывают панель с клавиатуры', async () => {
+    for (const page of [pageA, pageB]) {
+      await page.goto('/tasks');
+      const tasks = page.getByRole('tab', { name: 'Задачи', selected: true });
+      const taskPanel = page.getByRole('tabpanel', { name: 'Задачи' });
+      await expect(taskPanel).toBeVisible();
+      await expect(taskPanel.getByRole('button', { name: 'Открытые', pressed: true })).toBeVisible();
+      await tasks.focus();
+      await page.keyboard.press('Tab');
+      await expect(taskPanel.getByRole('button', { name: 'Открытые' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      await expect(taskPanel.getByRole('button', { name: 'Сегодня', pressed: true })).toBeVisible();
+      await expect(taskPanel.getByRole('button', { name: 'Открытые', pressed: false })).toBeVisible();
+      await tasks.press('ArrowRight');
+      const presets = page.getByRole('tabpanel', { name: 'Сохранённые действия' });
+      await expect(presets).toBeVisible();
+      await expect(taskPanel).toBeHidden();
+      await presets.getByRole('button', { name: 'Архив', pressed: false }).press('Enter');
+      await expect(presets.getByRole('button', { name: 'Архив', pressed: true })).toBeVisible();
+      await expectAccessibleControls(page);
+
+      await page.goto('/shopping');
+      const add = page.getByRole('button', { name: 'Добавить покупку' });
+      await add.press('Enter');
+      const drawer = page.getByRole('dialog', { name: 'Добавить в список' });
+      await expect(drawer.getByRole('button', { name: 'Закрыть' })).toBeVisible();
+      await expect(drawer).toHaveCSS('opacity', '1');
+      await expectAccessibleControls(page);
+      await page.keyboard.press('Escape');
+      await expect(drawer).toBeHidden();
+      await expect(add).toBeFocused();
+    }
   });
 
   test('A — оценки, согласование, быстрая отметка, реакция, отчёты и отмена', async () => {
@@ -55,13 +178,21 @@ test.describe.serial('два независимых пользователя', (
     await pageA.locator('.formSection').filter({ hasText: 'Моя личная оценка' }).getByRole('button', { name: '5', exact: true }).click();
     await expect.poll(async () => (await api<any>(contextA, `/presets/${preset.id}`)).ratings[String(users[0].id)]).toBe(5);
 
-    await pageB.goto(`/presets/${preset.id}`);
+    await pageB.goto('/us');
+    const rate = pageB.getByRole('link', { name: `Оценить: ${preset.title}` });
+    await expect(rate).toBeVisible();
+    await expectAccessibleControls(pageB);
+    await rate.press('Enter');
+    await expect(pageB).toHaveURL(new RegExp(`/presets/${preset.id}$`));
+    await expect(pageB.getByRole('button', { name: 'Переместить в архив' })).toBeVisible();
+    await expectAccessibleControls(pageB);
     await pageB.locator('.formSection').filter({ hasText: 'Моя личная оценка' }).getByRole('button', { name: '2', exact: true }).click();
     await expect.poll(async () => (await api<any>(contextB, `/presets/${preset.id}`)).ratings[String(users[1].id)]).toBe(2);
 
     await pageA.getByRole('button', { name: 'Предложить общий вес 4' }).click();
     await pageB.goto('/us');
-    await expect(pageB.getByText('предлагает вес 4')).toBeVisible();
+    await expect(pageB.getByRole('heading', { name: 'На решение · 1' })).toBeInViewport();
+    await expect(pageB.getByText('предлагает вес 4')).toBeInViewport();
     await pageB.getByRole('button', { name: 'Принять' }).click();
     await expect.poll(async () => (await api<any>(contextA, `/presets/${preset.id}`)).active_agreed_weight).toBe(4);
 
@@ -70,11 +201,20 @@ test.describe.serial('два независимых пользователя', (
     await pageA.getByRole('button', { name: `Отметить: ${preset.title}` }).click();
     await expect.poll(async () => (await api<any>(contextA, '/events')).total).toBe(1);
     await pageA.reload();
+    await expect(pageA.getByRole('button', { name: `Отметить: ${preset.title}` })).toBeVisible();
+    await expectAccessibleControls(pageA);
     expect((await api<any>(contextA, '/events')).total).toBe(1);
 
     await pageB.goto('/today');
     await expect(pageB.getByText(preset.title)).toBeVisible();
-    await pageB.getByRole('button', { name: 'Очень выручил' }).click();
+    await expect(pageB.getByRole('img', { name: /Полина.*100,0%/ })).toBeVisible();
+    const reactions = pageB.getByRole('group', { name: 'Благодарности за действие' });
+    for (const label of ['Спасибо', 'Выручил', 'Супер']) {
+      await expect(reactions.getByRole('button', { name: new RegExp(`^${label}`), pressed: false })).toBeVisible();
+    }
+    await expectAccessibleControls(pageB);
+    await reactions.getByRole('button', { name: /^Выручил/ }).press('Enter');
+    await expect(reactions.getByRole('button', { name: /^Выручил/, pressed: true })).toBeVisible();
     await expect.poll(async () => (await api<any>(contextA, '/events')).items[0].reactions?.length ?? 0).toBe(1);
 
     await pageA.goto('/contribution');
@@ -87,8 +227,15 @@ test.describe.serial('два независимых пользователя', (
     await expect(pageA.getByText('Учтено 1 из 1 действий')).toBeVisible();
 
     await pageA.getByText(preset.title).click();
-    await pageA.getByRole('button', { name: 'Отменить запись' }).click();
-    await pageA.getByRole('dialog', { name: 'Отменить запись?' }).getByRole('button', { name: 'Отменить запись' }).click();
+    const cancel = pageA.getByRole('button', { name: 'Отменить запись' });
+    await expect(cancel).toBeVisible();
+    await expectAccessibleControls(pageA);
+    await cancel.press('Enter');
+    const dialog = pageA.getByRole('dialog', { name: 'Отменить запись?' });
+    await expect(dialog.getByRole('button', { name: 'Закрыть' })).toBeVisible();
+    await expect(dialog).toHaveCSS('opacity', '1');
+    await expectAccessibleControls(pageA);
+    await dialog.getByRole('button', { name: 'Отменить запись' }).click();
     await expect.poll(async () => (await api<any>(contextA, '/events')).total).toBe(0);
     await pageB.goto('/contribution');
     await expect(pageB.getByText('Пока нет оценённых действий')).toBeVisible();
@@ -114,7 +261,7 @@ test.describe.serial('два независимых пользователя', (
     await expect.poll(async () => (await api<any>(contextA, '/events')).total).toBe(1);
     const body = { expected_version: occurrence!.version, expected_preset_version: preset.version, use_defaults: true, intent: 'quick', idempotency_key: randomUUID() };
     const duplicate = await contextB.request.post(`/api/agenda/${preset.id}/${today}/complete`, {
-      data: body, headers: { Origin: 'http://127.0.0.1:4173', 'X-CSRF-Token': (await api<any>(contextB, '/auth/me')).csrf_token },
+      data: body, headers: { Origin: baseURL, 'X-CSRF-Token': (await api<any>(contextB, '/auth/me')).csrf_token },
     });
     expect([200, 409]).toContain(duplicate.status());
     expect((await api<any>(contextA, '/events')).total).toBe(1);
@@ -264,6 +411,21 @@ test.describe.serial('два независимых пользователя', (
     await pageA.goto('/today');
     await expect(pageA.getByRole('button', { name: /^Отметить:/ })).toHaveCount(4);
     await expect(pageA.locator('.quickGrid')).toHaveCSS('grid-template-columns', /\d+(\.\d+)?px \d+(\.\d+)?px/);
+    await pageA.goto('/tasks?tab=presets');
+    await expect(pageA.getByRole('button', { name: 'В быстрые отметки: Разобрать старые документы' })).toBeDisabled();
+    await expect(pageA.getByRole('button', { name: 'Отметить: Разобрать старые документы' })).toBeEnabled();
+  });
+
+  test('Недействительное приглашение: запрос новой ссылки вместо повторной регистрации', async ({ page }) => {
+    await page.goto('/join#token=invalid-invite');
+    await page.getByLabel('Ваше имя').fill(accountB.name);
+    await page.getByLabel('Логин').fill(accountB.login);
+    await page.getByLabel('Пароль').fill(accountB.password);
+    await page.getByRole('button', { name: 'Присоединиться' }).click();
+    await expect(page.getByRole('heading', { name: 'Приглашение недействительно' })).toBeVisible();
+    await expect(page.getByText(/новую ссылку.*«Мы»/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Войти' })).toBeVisible();
+    await expect(page.getByLabel('Ваше имя')).toHaveCount(0);
   });
 
   test('защита SPA/API — неизвестный API остаётся JSON 404', async () => {

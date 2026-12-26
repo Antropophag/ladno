@@ -5,10 +5,20 @@ export type ApiError = {
   current_version?: number;
 };
 let csrf = "";
+let sessionGeneration = 0;
 export const setCsrf = (value?: string) => {
+  if (!value || value !== csrf) sessionGeneration++;
   csrf = value ?? "";
 };
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // Clearing React Query does not cancel an awaiting mutation. A response from
+  // the old session must not drive another write or expire the new login.
+  const generation = sessionGeneration;
+  function requireCurrentSession() {
+    if (generation !== sessionGeneration) {
+      throw { code: "session_changed", message: "Сессия изменилась. Повторите действие." } satisfies ApiError;
+    }
+  }
   const method = init.method ?? "GET";
   const headers = new Headers(init.headers);
   if (method !== "GET" && method !== "HEAD") {
@@ -28,6 +38,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       message: "Нет связи с сервером. Проверьте интернет и повторите.",
     } satisfies ApiError;
   }
+  requireCurrentSession();
   if (response.status === 401) {
     window.dispatchEvent(new Event("ladno:unauthorized"));
   }
@@ -44,7 +55,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw error;
   }
   if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  const data = await response.json();
+  requireCurrentSession();
+  return data as T;
 }
 export const getError = (e: unknown) =>
   (e as ApiError)?.message || "Что-то пошло не так. Попробуйте ещё раз.";

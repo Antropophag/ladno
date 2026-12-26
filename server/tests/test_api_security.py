@@ -275,6 +275,17 @@ def test_own_ratings_and_second_person_agreement(clients):
             },
         )
     )
+    # Retrying from the other account must never replace a pending proposal.
+    conflict = b.post(
+        f"/api/presets/{p['id']}/weight-proposals",
+        json={
+            "value": 4,
+            "expected_version": p["version"],
+            "scope": "future_and_selected",
+            "target_definition_revision": 1,
+        },
+    )
+    assert conflict.status_code == 409
     assert (
         a.post(
             f"/api/weight-proposals/{proposal['id']}/accept",

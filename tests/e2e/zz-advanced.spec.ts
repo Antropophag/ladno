@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { baseURL } from './origin';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { accountA, accountB, api, login, setupHousehold, twoContexts } from './helpers';
 
@@ -20,7 +21,7 @@ test.describe.serial('расширенные обязательные сцена
     if (!meA.partner) {
       const invite = await api<any>(contextA, '/invitations', { method: 'POST', data: {} });
       const accepted = await contextB.request.post('/api/invitations/accept', {
-        headers: { Origin: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173' },
+        headers: { Origin: baseURL },
         data: { token: invite.token, name: accountB.name, login: accountB.login, password: accountB.password },
       });
       expect(accepted.ok(), await accepted.text()).toBeTruthy();

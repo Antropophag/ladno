@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   NavLink,
   Navigate,
@@ -67,6 +67,7 @@ import {
   setCsrf,
   today,
   uuid,
+  type ApiError,
   type Category,
   type EventItem,
   type List,
@@ -79,20 +80,31 @@ import {
 } from "./lib/api";
 import { Performer, Reactions, ThanksFeed, ThanksPreview, ProgressPanel } from "./features/Activity";
 import Contribution from "./features/Contribution";
-import { periodBounds } from "./features/periods";
+import { periodBounds, shiftDay } from "./features/periods";
+import { openTodayTasks, todayTaskWindow, type AgendaItem } from "./features/todayTasks";
 import StarterPicker from "./features/StarterPicker";
+import { allocationLabel, PresetActions, usePresetActions, useQuickMark } from "./features/PresetActions";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import AllocationPicker, {
   BeneficiaryPicker,
   normalizeAllocation,
   type AllocationValue,
 } from "./features/AllocationPicker";
+import PartnerInvitation from "./features/PartnerInvitation";
 import ProfileSettings from "./features/ProfileSettings";
 import FavoriteOrder from "./features/FavoriteOrder";
+import { RatingBlock } from "./features/RatingBlock";
 import { BackfillPanel } from "./features/BackfillPanel";
 import ProposalRoute from "./features/ProposalRoute";
 import { allPages } from "./lib/paginate";
 import { safeReturnPath } from "./lib/returnPath";
+import {
+  SessionDraftContext,
+  useActiveDraft,
+  useRestoredDraft,
+  useSessionDraft,
+  type PresetForm,
+} from "./lib/sessionDraft";
 
 const nav = [
   ["/today", "Сегодня", Home],
@@ -247,6 +259,8 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
       !authExpired,
     retry: false,
   });
+  const returnTo = `${routeLocation.pathname}${routeLocation.search}`;
+  const drafts = useSessionDraft(authExpired ? undefined : me.data, returnTo);
   useEffect(() => {
     const on = () => setOnline(true),
       off = () => setOnline(false),
@@ -259,13 +273,13 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
         if (unauthorizedHandled.current || unauthorizedTransition) return;
         unauthorizedHandled.current = true;
         unauthorizedTransition = true;
+        drafts.interrupt();
         setAuthExpired(true);
         setCsrf();
         void queryClient.cancelQueries();
         queryClient.removeQueries({
           predicate: (q) => q.queryKey[0] !== "setup",
         });
-        const returnTo = `${routeLocation.pathname}${routeLocation.search}`;
         navigate(`/login?returnTo=${encodeURIComponent(returnTo)}`, {
           replace: true,
         });
@@ -278,7 +292,7 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
       removeEventListener("offline", off);
       removeEventListener("ladno:unauthorized", unauth);
     };
-  }, [navigate, queryClient, routeLocation.pathname, routeLocation.search]);
+  }, [navigate, queryClient, routeLocation.pathname, returnTo, drafts.interrupt]);
   useEffect(() => {
     document.title = `${brand.displayName} — ${brand.description}`;
   }, []);
@@ -300,11 +314,18 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
         <Route path="*" element={<Setup />} />
       </Routes>,
     );
-  if (routeLocation.pathname === "/login")
-    return withUpdate(
-      !authExpired && me.data ? <Navigate to="/today" replace /> : <Login />,
-    );
-  if (routeLocation.pathname.startsWith("/join")) return withUpdate(<Join />);
+  if (routeLocation.pathname === "/login") {
+    if (!authExpired && me.data) return withUpdate(<Navigate to="/today" replace />);
+    function resume(path: string) {
+      // Require fresh /auth/me before rendering any interrupted form.
+      queryClient.clear();
+      unauthorizedHandled.current = false;
+      setAuthExpired(false);
+      navigate(path, { replace: true });
+    }
+    return withUpdate(<Login resume={drafts.pending ? resume : undefined} />);
+  }
+  if (routeLocation.pathname.startsWith("/join")) return withUpdate(<Join key={routeLocation.hash} />);
   if (me.isLoading) return withUpdate(<Loading />);
   if (!me.data) return withUpdate(<Login />);
   return (
@@ -315,7 +336,9 @@ export default function App({ queryClient }: { queryClient: QueryClient }) {
           <WifiOff size={14} /> Нет связи с сервером
         </div>
       )}
-      <Shell me={me.data} />
+      <SessionDraftContext.Provider value={drafts}>
+        <Shell key={`${me.data.household.id}:${me.data.user.id}`} me={me.data} />
+      </SessionDraftContext.Provider>
     </>
   );
 }
@@ -389,7 +412,7 @@ function Setup() {
     </AuthFrame>
   );
 }
-function Login() {
+function Login({ resume }: { resume?: (path: string) => void }) {
   const [form, setForm] = useState({ login: "", password: "" });
   const route = useLocation();
   const requested = new URLSearchParams(route.search).get("returnTo");
@@ -398,11 +421,12 @@ function Login() {
     mutationFn: () => api("/auth/login", { method: "POST", body: json(form) }),
     onSuccess: () => {
       unauthorizedTransition = false;
-      location.assign(returnTo);
+      if (resume) resume(returnTo);
+      else location.assign(returnTo);
     },
   });
   return (
-    <AuthFrame note={brand.description}>
+    <AuthFrame note="Вход">
       <form
         className="form"
         onSubmit={(e) => {
@@ -412,7 +436,9 @@ function Login() {
       >
         {requested && (
           <div className="notice" role="status">
-            Войдите снова, чтобы продолжить работу.
+            {resume
+              ? "Войдите в тот же аккаунт, чтобы вернуться к черновику. Не обновляйте страницу."
+              : "Войдите снова, чтобы продолжить работу."}
           </div>
         )}
         <TextInput
@@ -440,20 +466,30 @@ function Login() {
   );
 }
 function Join() {
-  const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+  const token = new URLSearchParams(location.hash.slice(1)).get("token")?.trim();
   const [form, setForm] = useState({
     token,
     name: "",
     login: "",
     password: "",
   });
-  const m = useMutation({
+  const m = useMutation<unknown, ApiError>({
     mutationFn: () =>
       api("/invitations/accept", { method: "POST", body: json(form) }),
     onSuccess: () => location.assign("/today"),
   });
+  const code = m.error?.code;
+  if (!token || code === "invite_invalid" || code === "household_full") {
+    return (
+      <AuthFrame note={!token ? "Ссылка неполная" : getError(m.error)}>
+        {code !== "household_full" && <p>Попросите партнёра создать новую ссылку в разделе «Мы».</p>}
+        <p>Уже есть аккаунт?</p>
+        <Button component={NavLink} to="/login" fullWidth>Войти</Button>
+      </AuthFrame>
+    );
+  }
   return (
-    <AuthFrame note="Вас ждут в общем пространстве">
+    <AuthFrame note="Присоединиться к пространству">
       <form
         className="form"
         onSubmit={(e) => {
@@ -461,9 +497,6 @@ function Join() {
           m.mutate();
         }}
       >
-        {!token && (
-          <div className="error">В ссылке нет токена приглашения.</div>
-        )}
         <TextInput
           required
           label="Ваше имя"
@@ -479,14 +512,17 @@ function Join() {
         <PasswordInput
           required
           minLength={12}
+          maxLength={256}
           label="Пароль"
+          description="Не меньше 12 символов"
+          autoComplete="new-password"
           value={form.password}
           onChange={(e) =>
             setForm({ ...form, password: e.currentTarget.value })
           }
         />
         {m.isError && <ErrorBox error={m.error} />}
-        <Button type="submit" size="lg" disabled={!token} loading={m.isPending}>
+        <Button type="submit" size="lg" loading={m.isPending}>
           Присоединиться
         </Button>
       </form>
@@ -504,7 +540,7 @@ function AuthFrame({
     <main className="auth">
       <div className="authBox">
         <div className="authLogo">{brand.displayName}</div>
-        <div className="authNote">{note}</div>
+        <h1 className="authNote">{note}</h1>
         <div className="paper">{children}</div>
       </div>
     </main>
@@ -576,28 +612,9 @@ function nextDate(value: string) {
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
-function allocationLabel(p: Preset, me: Me) {
-  const value = normalizeAllocation(p.default_allocations);
-  const verb = p.kind === "finance" ? "Финансирует" : "Выполняет";
-  if (value === "recorder") return `${verb} ${me.user.name}`;
-  const mine = value.find((x) => x.user_id === me.user.id)?.share_bps ?? 0;
-  const partner = me.partner
-    ? (value.find((x) => x.user_id === me.partner!.id)?.share_bps ?? 0)
-    : 0;
-  if (mine === 10000) return `${verb} ${me.user.name}`;
-  if (partner === 10000 && me.partner) return `${verb} ${me.partner.name}`;
-  if (mine === 5000 && partner === 5000) return "Вместе 50/50";
-  if (mine !== 10000 && me.partner)
-    return `Вместе ${mine / 100}/${partner / 100}`;
-  return `${verb} ${me.user.name}`;
-}
 function Today({ me }: { me: Me }) {
   const nav = useNavigate();
-  const quickKeys = useRef(new Map<string, string>());
-  const [lastQuick, setLastQuick] = useState<{
-    event: EventItem;
-    preset: Preset;
-  } | null>(null);
+  const { quick, lastQuick, undoQuick } = useQuickMark();
   const presets = useQuery({
     queryKey: ["presets", "favorites"],
     queryFn: () => allPages<Preset>("/presets"),
@@ -606,45 +623,12 @@ function Today({ me }: { me: Me }) {
     queryKey: qk.events,
     queryFn: () => api<List<EventItem>>("/events?limit=6"),
   });
+  const range = todayTaskWindow();
   const agenda = useQuery({
-    queryKey: ["agenda", today()],
-    queryFn: () => api<List<AgendaItem>>(`/agenda?from=${today()}&to=${nextDate(today())}`),
+    queryKey: ["agenda", range.from, range.to],
+    queryFn: () => api<List<AgendaItem>>(`/agenda?from=${range.from}&to=${range.to}`),
   });
   const planned = useQuery({ queryKey: ["tasks", "today"], queryFn: () => allPages<Task>("/tasks") });
-  const inv = useInvalidate(qk.events, qk.tasks, ["agenda"], ["report"]);
-  const quick = useMutation({
-    mutationFn: ({ preset, intent }: { preset: Preset; intent: "quick" | "standalone" }) => {
-      const key = `${preset.id}:${intent}`;
-      const idempotencyKey = quickKeys.current.get(key) || uuid();
-      quickKeys.current.set(key, idempotencyKey);
-      return api<EventItem>(`/events`, {
-        method: "POST",
-        body: json({
-          preset_id: preset.id,
-          expected_preset_version: preset.version,
-          use_defaults: true,
-          intent,
-          idempotency_key: idempotencyKey,
-        }),
-      });
-    },
-    onSuccess: (event, { preset, intent }) => {
-      quickKeys.current.delete(`${preset.id}:${intent}`);
-      setLastQuick({ event, preset });
-      inv();
-    },
-  });
-  const undoQuick = useMutation({
-    mutationFn: () =>
-      api(`/events/${lastQuick!.event.id}/cancel`, {
-        method: "POST",
-        body: json({ expected_version: lastQuick!.event.version }),
-      }),
-    onSuccess: () => {
-      setLastQuick(null);
-      inv();
-    },
-  });
   const fav = (presets.data?.items || [])
     .filter((p) => p.favorite)
     .sort(
@@ -654,8 +638,7 @@ function Today({ me }: { me: Me }) {
         ((b as Preset & { favorite_position?: number }).favorite_position ?? 0),
     )
     .slice(0, 4);
-  const tasks = (planned.data?.items || []).filter(t => t.status === "open" && t.due_date === today());
-  const recurring = (agenda.data?.items || []).filter(t => t.status === "open");
+  const tasks = openTodayTasks(planned.data?.items ?? [], agenda.data?.items ?? [], range);
   return (
     <>
       <PageHead
@@ -664,12 +647,12 @@ function Today({ me }: { me: Me }) {
         action={
           <Group gap="sm"><NavLink to="/activity" className="thanksNav"><Heart size={18} />Спасибо</NavLink><button
             className="avatarPair"
-            aria-label="Открыть раздел Мы"
             onClick={() => nav("/us")}
             style={{ border: 0, background: "none" }}
           >
             <Avatar color="forest">{me.user.name[0]}</Avatar>
             {me.partner && <Avatar color="pink">{me.partner.name[0]}</Avatar>}
+            <span className="srOnly">Открыть раздел Мы</span>
           </button></Group>
         }
       />
@@ -709,6 +692,8 @@ function Today({ me }: { me: Me }) {
           >
             {presets.isLoading ? (
               <Loading />
+            ) : presets.isError ? (
+              <ErrorBox error={presets.error} />
             ) : fav.length ? (
               <div className="quickGrid">
                 {fav.map((p) => (
@@ -717,20 +702,17 @@ function Today({ me }: { me: Me }) {
                       className="quickMain"
                       disabled={quick.isPending}
                       onClick={() => quick.mutate({ preset: p, intent: "quick" })}
-                      aria-label={`Отметить: ${p.title}`}
                     >
-                      <div className="quickTitle">{p.title}</div>
+                      <div className="quickTitle">
+                        <span className="srOnly">Отметить: </span>{p.title}
+                      </div>
                       <div className="quickMeta">
                         {p.unit}
                         {p.amount_minor != null && (
                           <> · {money(p.amount_minor)}</>
                         )}
                       </div>
-                      {allocationLabel(p, me) && (
-                        <div className="quickMeta">
-                          {allocationLabel(p, me)}
-                        </div>
-                      )}
+                      <div className="quickMeta">{allocationLabel(p, me)}</div>
                     </button>
                     <button
                       className="detailBtn"
@@ -743,15 +725,15 @@ function Today({ me }: { me: Me }) {
                   </div>
                 ))}
               </div>
-            ) : (
-              <>
-                <Empty
-                  title="Здесь будут частые действия"
-                  text="Добавьте сохранённое действие и отметьте его избранным."
-                />
-                <StarterPicker />
-              </>
-            )}
+            ) : presets.data?.items.length ? (
+              <div className="paper">
+                <p>Выберите до четырёх дел для быстрой отметки. Ваш выбор виден только вам.</p>
+                <Button component={NavLink} to="/tasks?tab=presets" fullWidth>
+                  Выбрать из общих действий
+                </Button>
+              </div>
+            ) : null}
+            {presets.data && <StarterPicker presets={presets.data.items} me={me} />}
             {quick.isError && (
               <div className="form">
                 <ErrorBox error={quick.error} />
@@ -779,17 +761,18 @@ function Today({ me }: { me: Me }) {
           <Section
             title="На сегодня"
             link={
-              <NavLink to="/tasks">
-                Все дела{tasks.length + recurring.length ? ` · ${tasks.length + recurring.length}` : ""}
+              <NavLink to="/tasks?period=today">
+                Все дела{tasks.length ? ` · ${tasks.length}` : ""}
               </NavLink>
             }
           >
-            {tasks.length + recurring.length ? (
+            {tasks.length ? (
               <div className="paper list">
-                {tasks.slice(0, 3).map((t) => (
+                {tasks.slice(0, 3).map((t) => "id" in t ? (
                   <TaskRow key={t.id} task={t} me={me} />
+                ) : (
+                  <AgendaRow key={`${t.preset.id}-${t.due_date}`} item={t} me={me} />
                 ))}
-                {recurring.slice(0, Math.max(0, 3 - tasks.length)).map(t => <AgendaRow key={`${t.preset.id}-${t.due_date}`} item={t} me={me} />)}
               </div>
             ) : (
               <Empty
@@ -1072,18 +1055,25 @@ function OneOff({ me }: { me: Me }) {
     queryKey: qk.categories,
     queryFn: () => allPages<Category>("/categories"),
   });
-  const [title, setTitle] = useState(""),
-    [unit, setUnit] = useState("одно выполнение"),
-    [category, setCategory] = useState(""),
-    [mode, setMode] = useState<"base" | "extra">("base"),
-    [date, setDate] = useState(today()),
-    [comment, setComment] = useState(""),
-    [amount, setAmount] = useState(""),
-    [allocation, setAllocation] = useState<AllocationValue>([
+  const draft = useRestoredDraft()?.event;
+  const [title, setTitle] = useState(draft?.title ?? ""),
+    [unit, setUnit] = useState(draft?.unit ?? "одно выполнение"),
+    [category, setCategory] = useState(draft?.category ?? ""),
+    [mode, setMode] = useState<"base" | "extra">(draft?.mode ?? "base"),
+    [date, setDate] = useState(draft?.date ?? today()),
+    [comment, setComment] = useState(draft?.comment ?? ""),
+    [amount, setAmount] = useState(draft?.amount ?? ""),
+    [allocation, setAllocation] = useState<AllocationValue>(draft?.allocation ?? [
       { user_id: me.user.id, share_bps: 10000 },
     ]),
-    [beneficiary, setBeneficiary] = useState<number | "both" | null>(null);
-  const key = useRef(uuid());
+    [beneficiary, setBeneficiary] = useState<number | "both" | null>(draft?.beneficiary ?? null);
+  const key = useRef(draft?.idempotencyKey ?? uuid());
+  useActiveDraft({
+    event: {
+      title, unit, category, mode, date, comment, amount, allocation, beneficiary,
+      idempotencyKey: key.current,
+    },
+  });
   const create = useMutation({
     mutationFn: () => {
       const minor = parseMoney(amount);
@@ -1239,29 +1229,19 @@ function taskMatches(task: Task, filter: string) {
   }
   return true;
 }
-type AgendaItem = {
-  preset: Preset;
-  due_date: string;
-  status: "open" | "done" | "skipped";
-  completion_event_id?: number | null;
-  completion?: EventItem | null;
-  version: number;
-};
 function Tasks({ me }: { me: Me }) {
   const nav = useNavigate();
   const params = new URLSearchParams(useLocation().search);
+  const draft = useRestoredDraft()?.task;
   const [tab, setTab] = useState(
-    params.get("tab") === "presets" ? "presets" : "tasks",
+    !draft && params.get("tab") === "presets" ? "presets" : "tasks",
   );
   const [search, setSearch] = useState("");
   const [taskFilter, setTaskFilter] = useState("open");
   const [presetFilter, setPresetFilter] = useState("active");
-  const [agendaFrom, setAgendaFrom] = useState(today()),
-    [agendaTo, setAgendaTo] = useState(() => {
-      let d = today();
-      for (let i = 0; i < 7; i++) d = nextDate(d);
-      return d;
-    });
+  const previewRange = params.get("period") === "today" ? todayTaskWindow() : null;
+  const [agendaFrom, setAgendaFrom] = useState(previewRange?.from ?? today()),
+    [agendaTo, setAgendaTo] = useState(() => previewRange?.to ?? shiftDay(today(), 7));
   const tasks = useQuery({
     queryKey: qk.tasks,
     queryFn: () => allPages<Task>("/tasks"),
@@ -1275,21 +1255,20 @@ function Tasks({ me }: { me: Me }) {
     queryFn: () =>
       api<List<AgendaItem>>(`/agenda?from=${agendaFrom}&to=${agendaTo}`),
   });
-  const [taskOpen, taskCtl] = useDisclosure(false);
+  const presetActions = usePresetActions(presets.data?.items ?? []);
+  const [taskOpen, taskCtl] = useDisclosure(!!draft);
   return (
     <>
       <PageHead
         title="Дела"
         subtitle="Планы отдельно, выполненные действия отдельно"
       />
-      <Tabs value={tab} onChange={(v) => setTab(v || "tasks")}>
-        <Tabs.List grow>
+      <Tabs value={tab} onChange={(v) => setTab(v || "tasks")} keepMounted={false}>
+        <Tabs.List grow aria-label="Дела">
           <Tabs.Tab value="tasks">Задачи</Tabs.Tab>
           <Tabs.Tab value="presets">Сохранённые действия</Tabs.Tab>
         </Tabs.List>
-      </Tabs>
-      {tab === "tasks" ? (
-        <>
+        <Tabs.Panel value="tasks">
           <div className="filters" style={{ marginTop: 18 }}>
             {[
               ["open", "Открытые"],
@@ -1300,7 +1279,8 @@ function Tasks({ me }: { me: Me }) {
             ].map(([value, label]) => (
               <button
                 key={value}
-                className={`filter ${taskFilter === value ? "on" : ""}`}
+                className="filter"
+                aria-pressed={taskFilter === value}
                 onClick={() => setTaskFilter(value)}
               >
                 {label}
@@ -1365,9 +1345,8 @@ function Tasks({ me }: { me: Me }) {
             close={taskCtl.close}
             presets={presets.data?.items || []}
           />
-        </>
-      ) : (
-        <>
+        </Tabs.Panel>
+        <Tabs.Panel value="presets">
           <TextInput
             mt="lg"
             leftSection={<Search size={18} />}
@@ -1385,7 +1364,8 @@ function Tasks({ me }: { me: Me }) {
             ].map(([value, label]) => (
               <button
                 key={value}
-                className={`filter ${presetFilter === value ? "on" : ""}`}
+                className="filter"
+                aria-pressed={presetFilter === value}
                 onClick={() => setPresetFilter(value)}
               >
                 {label}
@@ -1393,8 +1373,13 @@ function Tasks({ me }: { me: Me }) {
             ))}
           </div>
           <Section title="Ваши действия">
-            {presets.data?.items?.length ? (
+            {presets.isLoading ? (
+              <Loading />
+            ) : presets.isError ? (
+              <ErrorBox error={presets.error} />
+            ) : presets.data?.items.length ? (
               <div className="paper list">
+                {presetFilter !== "archive" && <div className="meta">На «Сегодня» можно закрепить до четырёх дел. Это ваш личный выбор.</div>}
                 {presets.data.items
                   .filter((p) =>
                     p.title.toLowerCase().includes(search.toLowerCase()),
@@ -1417,6 +1402,7 @@ function Tasks({ me }: { me: Me }) {
                             ? `Вес ${p.active_agreed_weight}`
                             : "Без общего веса"}
                         </div>
+                        {!p.archived_at && <PresetActions preset={p} me={me} actions={presetActions} />}
                       </div>
                       <ActionIcon
                         variant="subtle"
@@ -1435,7 +1421,7 @@ function Tasks({ me }: { me: Me }) {
                 text="Создайте первое, чтобы отмечать его одним нажатием."
               />
             )}
-            {!presets.data?.items?.length && <StarterPicker />}
+            {presets.data && <StarterPicker presets={presets.data.items} me={me} />}
           </Section>
           <Button
             className="fab"
@@ -1444,8 +1430,8 @@ function Tasks({ me }: { me: Me }) {
           >
             <Plus />
           </Button>
-        </>
-      )}
+        </Tabs.Panel>
+      </Tabs>
     </>
   );
 }
@@ -1458,12 +1444,16 @@ function TaskCreate({
   close: () => void;
   presets: Preset[];
 }) {
-  const [preset, setPreset] = useState<string | null>(null),
-    [date, setDate] = useState(""),
-    [note, setNote] = useState(""),
-    [oneOff, setOneOff] = useState(false),
-    [title, setTitle] = useState(""),
-    [category, setCategory] = useState("");
+  const draft = useRestoredDraft()?.task;
+  const [preset, setPreset] = useState<string | null>(draft?.preset ?? null),
+    [date, setDate] = useState(draft?.date ?? ""),
+    [note, setNote] = useState(draft?.note ?? ""),
+    [oneOff, setOneOff] = useState(draft?.oneOff ?? false),
+    [title, setTitle] = useState(draft?.title ?? ""),
+    [category, setCategory] = useState(draft?.category ?? "");
+  useActiveDraft(
+    opened ? { task: { preset, date, note, oneOff, title, category } } : null,
+  );
   const categories = useQuery({
     queryKey: qk.categories,
     queryFn: () => allPages<Category>("/categories"),
@@ -1563,20 +1553,6 @@ function TaskCreate({
   );
 }
 
-type PresetForm = {
-  title: string;
-  unit: string;
-  description: string;
-  category_id: string;
-  mode: "base" | "extra";
-  amount: string;
-  beneficiary: string;
-  allocation: AllocationValue;
-  schedule: "none" | "weekly" | "monthly";
-  weekdays: string[];
-  monthday: number | string;
-  favorite: boolean;
-};
 function PresetEditor({ me }: { me: Me }) {
   const { id } = useParams();
   const nav = useNavigate();
@@ -1591,12 +1567,13 @@ function PresetEditor({ me }: { me: Me }) {
     queryFn: () => api<Preset>(`/presets/${id}`),
     enabled: !!id,
   });
-  const hydrated = useRef(false);
-  const baseVersion = useRef<number | undefined>(undefined);
-  const [scheduleTouched, setScheduleTouched] = useState(false);
-  const [dynamicRecorder, setDynamicRecorder] = useState(true);
+  const draft = useRestoredDraft()?.preset;
+  const hydrated = useRef(!!draft);
+  const baseVersion = useRef(draft?.baseVersion);
+  const [scheduleTouched, setScheduleTouched] = useState(draft?.scheduleTouched ?? false);
+  const [dynamicRecorder, setDynamicRecorder] = useState(draft?.dynamicRecorder ?? true);
   const [meaningAccepted, setMeaningAccepted] = useState(false);
-  const [f, setF] = useState<PresetForm>({
+  const [f, setF] = useState<PresetForm>(draft?.form ?? {
     title: "",
     unit: "",
     description: "",
@@ -1609,6 +1586,14 @@ function PresetEditor({ me }: { me: Me }) {
     weekdays: [],
     monthday: 1,
     favorite: false,
+  });
+  useActiveDraft(id && !hydrated.current ? null : {
+    preset: {
+      form: f,
+      baseVersion: baseVersion.current,
+      scheduleTouched,
+      dynamicRecorder,
+    },
   });
   useEffect(() => {
     if (preset.data && !hydrated.current) {
@@ -1793,7 +1778,24 @@ function PresetEditor({ me }: { me: Me }) {
             onChange={(v) => set("mode", (v || "base") as "base" | "extra")}
           />
         </div>
-        <RatingBlock preset={preset.data} userId={me.user.id} />
+        <div className="paper formSection">
+          <h2>Как оцениваем</h2>
+          {preset.data ? (
+            <RatingBlock
+              key={id}
+              preset={preset.data}
+              user={me.user}
+              onRated={(previous, next) => {
+                // Only advance a draft across its own rating change, never a partner's edit.
+                if (baseVersion.current === previous) baseVersion.current = next;
+              }}
+            />
+          ) : (
+            <div className="notice">
+              Сначала сохраните действие, затем поставьте личную оценку и предложите общий вес.
+            </div>
+          )}
+        </div>
         {id && <BackfillPanel presetId={Number(id)} me={me} />}
         <div className="paper formSection">
           <h2>Быстрая отметка</h2>
@@ -1927,125 +1929,17 @@ function PresetEditor({ me }: { me: Me }) {
     </>
   );
 }
-function RatingBlock({ preset, userId }: { preset?: Preset; userId: number }) {
-  const inv = useInvalidate(qk.presets);
-  const qc = useQueryClient();
-  const refresh = () => {
-    inv();
-    if (preset)
-      void qc.invalidateQueries({ queryKey: ["preset", String(preset.id)] });
-  };
-  const rating = useMutation({
-    mutationFn: (value: number) =>
-      api(`/presets/${preset!.id}/rating/me`, {
-        method: "PUT",
-        body: json({ value, expected_version: preset!.version }),
-      }),
-    onSuccess: refresh,
-  });
-  const clearRating = useMutation({
-    mutationFn: () =>
-      api(`/presets/${preset!.id}/rating/me`, {
-        method: "DELETE",
-        body: json({ expected_version: preset!.version }),
-      }),
-    onSuccess: refresh,
-  });
-  const proposal = useMutation({
-    mutationFn: async (value: number) => {
-      const latest = await api<Preset>(`/presets/${preset!.id}`);
-      return api(`/presets/${preset!.id}/weight-proposals`, {
-        method: "POST",
-        body: json({
-          value,
-          scope: "future_and_selected",
-          target_definition_revision: latest.definition_revision,
-          backfill_event_ids: [],
-          expected_version: latest.version,
-        }),
-      });
-    },
-    onSuccess: refresh,
-  });
-  return (
-    <div className="paper formSection">
-      <h2>Как оцениваем</h2>
-      {!preset ? (
-        <div className="notice">
-          Сначала сохраните действие, затем поставьте личную оценку и предложите
-          общий вес.
-        </div>
-      ) : (
-        <>
-          <div>
-            <div className="rowTitle">Моя личная оценка</div>
-            <div className="meta">
-              Насколько значимым вкладом в нашу жизнь ты считаешь это действие?
-            </div>
-            <div className="rating" style={{ marginTop: 9 }}>
-              {[1, 2, 3, 4, 5].map((v) => (
-                <button
-                  type="button"
-                  key={v}
-                  className={preset.ratings?.[String(userId)] === v ? "on" : ""}
-                  onClick={() => rating.mutate(v)}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-            {preset.ratings?.[String(userId)] != null && (
-              <Button
-                type="button"
-                size="xs"
-                variant="subtle"
-                color="gray"
-                loading={clearRating.isPending}
-                onClick={() => clearRating.mutate()}
-              >
-                Очистить мою оценку
-              </Button>
-            )}
-          </div>
-          <div>
-            <div className="rowTitle">Согласованный вес</div>
-            <div className="meta">
-              {preset.active_agreed_weight
-                ? `Сейчас действует вес ${preset.active_agreed_weight}`
-                : "Вес ещё не согласован"}
-            </div>
-            {preset.pending_proposal ? (
-              <div className="notice">
-                Ожидает решения: {preset.pending_proposal.value}
-              </div>
-            ) : (
-              <div className="rating" style={{ marginTop: 9 }}>
-                {[1, 2, 3, 4, 5].map((v) => (
-                  <button
-                    type="button"
-                    key={v}
-                    onClick={() => proposal.mutate(v)}
-                    aria-label={`Предложить общий вес ${v}`}
-                  >
-                    {v}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
 function Shopping({ me }: { me: Me }) {
   const [editing, setEditing] = useState<ShoppingItem | null>(null);
-  const [open, ctl] = useDisclosure(false);
+  const draft = useRestoredDraft()?.shopping;
+  const [open, ctl] = useDisclosure(!!draft);
   const [clearOpen, clearCtl] = useDisclosure(false);
-  const items = useQuery({
+  const items = useQuery<List<ShoppingItem>, ApiError>({
     queryKey: qk.shopping,
     queryFn: () => allPages<ShoppingItem>("/shopping"),
+    networkMode: "always",
+    refetchOnReconnect: true,
+    retry: false,
   });
   const inv = useInvalidate(qk.shopping);
   const toggle = useMutation({
@@ -2080,6 +1974,24 @@ function Shopping({ me }: { me: Me }) {
       <Section
         title={`Нужно купить${active.length ? ` · ${active.length}` : ""}`}
       >
+        {items.isLoading && <div role="status">Загружаем покупки…</div>}
+        {items.isError && (
+          <div className="error" role="alert">
+            {items.data
+              ? "Не удалось обновить покупки. Показан прошлый список."
+              : "Не удалось загрузить покупки."}
+            {items.error.code === "offline" && " Нет связи с сервером."}
+            <div>
+              <Button
+                mt="xs"
+                loading={items.isFetching}
+                onClick={() => items.refetch()}
+              >
+                Повторить
+              </Button>
+            </div>
+          </div>
+        )}
         {active.length ? (
           <div className="paper list">
             {active.map((x) => (
@@ -2093,7 +2005,7 @@ function Shopping({ me }: { me: Me }) {
               />
             ))}
           </div>
-        ) : (
+        ) : items.isSuccess && (
           <Empty
             title="Всё куплено"
             text="Добавьте то, что понадобится в следующий раз."
@@ -2317,9 +2229,11 @@ function ShoppingCreate({
   opened: boolean;
   close: () => void;
 }) {
-  const [name, setName] = useState(""),
-    [quantity, setQuantity] = useState(""),
-    [note, setNote] = useState("");
+  const draft = useRestoredDraft()?.shopping;
+  const [name, setName] = useState(draft?.name ?? ""),
+    [quantity, setQuantity] = useState(draft?.quantity ?? ""),
+    [note, setNote] = useState(draft?.note ?? "");
+  useActiveDraft(opened ? { shopping: { name, quantity, note } } : null);
   const inv = useInvalidate(qk.shopping);
   const m = useMutation({
     mutationFn: () =>
@@ -2508,21 +2422,24 @@ function Balance({ report }: { report: Report }) {
         text={`Учтено ${report.coverage.included} из ${report.coverage.total} действий.`}
       />
     );
+  const firstShare = `${a.pct.toFixed(1).replace(".", ",")}%`;
+  const secondShare = `${b.pct?.toFixed(1).replace(".", ",")}%`;
   return (
     <div className="paper">
       <div className="balanceNames">
         <span>
           {a.name} ·{" "}
-          <span className="metric">{a.pct.toFixed(1).replace(".", ",")}%</span>
+          <span className="metric">{firstShare}</span>
         </span>
         <span>
           {b.name} ·{" "}
-          <span className="metric">{b.pct?.toFixed(1).replace(".", ",")}%</span>
+          <span className="metric">{secondShare}</span>
         </span>
       </div>
       <div
         className="balanceBar"
-        aria-label={`${a.name} ${a.pct.toFixed(1)}%, ${b.name} ${b.pct?.toFixed(1)}%`}
+        role="img"
+        aria-label={`${a.name}: ${firstShare}; ${b.name}: ${secondShare}`}
       >
         <span style={{ width: `${a.pct}%` }} />
         <span style={{ width: `${b.pct}%` }} />
@@ -2882,7 +2799,6 @@ function EventDetail({ me }: { me: Me }) {
 }
 
 function Us({ me }: { me: Me }) {
-  const [invite, setInvite] = useState("");
   const [pwOpen, pwCtl] = useDisclosure(false);
   const [catOpen, catCtl] = useDisclosure(false);
   const [houseOpen, houseCtl] = useDisclosure(false);
@@ -2903,16 +2819,9 @@ function Us({ me }: { me: Me }) {
   const proposals = (presets.data?.items || [])
     .filter((p) => p.pending_proposal)
     .map((p) => ({ ...p.pending_proposal!, preset: p }));
-  const createInvite = useMutation({
-    mutationFn: () =>
-      api<{ url?: string; token?: string }>("/invitations", {
-        method: "POST",
-        body: "{}",
-      }),
-    onSuccess: (d) =>
-      setInvite(d.url || `${location.origin}/join#token=${d.token}`),
-  });
+  const drafts = useContext(SessionDraftContext);
   const logout = useMutation({
+    onMutate: () => drafts?.clear(),
     mutationFn: () => api("/auth/logout", { method: "POST", body: "{}" }),
     onSuccess: () => {
       setCsrf();
@@ -2963,44 +2872,19 @@ function Us({ me }: { me: Me }) {
           Изменить название пространства
         </Button>
       </div>
-      <Section title="Личные настройки">
-        <ProfileSettings me={me} />
-      </Section>
-      <Section title="Быстрые отметки">
-        <FavoriteOrder />
-      </Section>
       {!me.partner && (
         <Section title="Пригласить партнёра">
-          <div className="paper form">
-            {invite ? (
-              <>
-                <TextInput
-                  readOnly
-                  label="Ссылка действует 48 часов"
-                  value={invite}
-                />
-                <Button
-                  variant="light"
-                  onClick={() => navigator.clipboard.writeText(invite)}
-                >
-                  Скопировать ссылку
-                </Button>
-              </>
-            ) : (
-              <Button
-                onClick={() => createInvite.mutate()}
-                loading={createInvite.isPending}
-              >
-                Создать приглашение
-              </Button>
-            )}
-          </div>
+          <PartnerInvitation />
         </Section>
       )}
       <Section
-        title={`Ожидают решения${proposals.length ? ` · ${proposals.length}` : ""}`}
+        title={`На решение${proposals.length ? ` · ${proposals.length}` : ""}`}
       >
-        {proposals.length ? (
+        {presets.isLoading ? (
+          <Loading />
+        ) : presets.isError ? (
+          <ErrorBox error={presets.error} />
+        ) : proposals.length ? (
           <div className="paper list">
             {proposals.map((p) => (
               <ProposalRow key={p.id} proposal={p} me={me} />
@@ -3013,6 +2897,12 @@ function Us({ me }: { me: Me }) {
           />
         )}
       </Section>
+      <Section title="Личные настройки">
+        <ProfileSettings me={me} />
+      </Section>
+      <Section title="Быстрые отметки">
+        <FavoriteOrder />
+      </Section>
       <Section title="Не хватает оценок">
         {(presets.data?.items || []).filter(
           (p) => p.ratings?.[String(me.user.id)] == null,
@@ -3024,15 +2914,19 @@ function Us({ me }: { me: Me }) {
               )
               .slice(0, 5)
               .map((p) => (
-                <div className="row" key={p.id}>
+                <NavLink
+                  key={p.id}
+                  className="row ratingLink"
+                  to={`/presets/${p.id}`}
+                >
                   <div className="rowBody">
-                    <div className="rowTitle">{p.title}</div>
+                    <div className="rowTitle">
+                      <span className="srOnly">Оценить: </span>{p.title}
+                    </div>
                     <div className="meta">Ваша личная оценка не выставлена</div>
                   </div>
-                  <NavLink to={`/presets/${p.id}`}>
-                    <ChevronRight />
-                  </NavLink>
-                </div>
+                  <ChevronRight aria-hidden="true" />
+                </NavLink>
               ))}
           </div>
         ) : (

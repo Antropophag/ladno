@@ -1,12 +1,26 @@
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import axe from 'axe-core';
+import { baseURL } from './origin';
 
 export const accountA = { name: 'Полина', login: 'polina-e2e', password: 'correct horse battery' };
 export const accountB = { name: 'Тимофей', login: 'timofey-e2e', password: 'another correct horse' };
+
+export async function expectAccessibleControls(page: Page) {
+  await page.evaluate(axe.source);
+  const failures = await page.evaluate(async () => {
+    const { violations } = await (window as Window & { axe: typeof axe }).axe.run({
+      runOnly: ['aria-prohibited-attr', 'aria-valid-attr-value', 'button-name', 'link-name', 'label-content-name-mismatch', 'color-contrast'],
+    });
+    return violations.flatMap(rule => rule.nodes.map(node => `${rule.id}: ${node.target} ${node.failureSummary}`));
+  });
+  expect(failures).toEqual([]);
+}
 
 export async function setupHousehold(page: Page) {
   await page.goto('/');
   await page.getByLabel('Токен первого запуска').waitFor({ state: 'visible' });
   if (await page.getByLabel('Токен первого запуска').isVisible()) {
+    await expectAccessibleControls(page);
     await page.getByLabel('Токен первого запуска').fill('e2e-bootstrap-token');
     await page.getByLabel('Название пространства').fill('Дом Полины и Тимофея');
     await page.getByLabel('Ваше имя').fill(accountA.name);
@@ -48,7 +62,7 @@ export async function api<T>(context: BrowserContext, path: string, options: {
   const method = options.method ?? 'GET';
   const headers: Record<string, string> = {};
   if (method !== 'GET') {
-    headers.Origin = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173';
+    headers.Origin = baseURL;
     headers['X-CSRF-Token'] = await csrf(context);
   }
   const response = await context.request.fetch(`/api${path}`, {

@@ -1,6 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-
-const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173';
+import { baseURL } from './tests/e2e/origin';
 
 export default defineConfig({
   testDir: './tests/e2e',

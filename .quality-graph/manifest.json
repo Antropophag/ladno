@@ -6,7 +6,7 @@
     ]
   },
   "defaultBranch": "main",
-  "graphDigest": "e3670d83431ad353bae94bd5079681b828ba1f427e62da9062f36ecd6504d1d5",
+  "graphDigest": "84f9233f84668f47972bb5f0e5dfc362b78989b1f3884a4ec2a1033068b3732f",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -207,6 +207,31 @@
         "run": "npm ci\nnpm ci --prefix web\nnpx playwright install --with-deps chromium webkit\nPLAYWRIGHT_JUNIT_OUTPUT_FILE=e2e.xml npm run test:e2e -- --reporter=list,junit --grep-invert 'zz-advanced\\.spec|zzz-evidence\\.spec|zzzz-activity\\.spec'\n"
       },
       "title": "Production build and browser tests"
+    },
+    {
+      "env": {},
+      "id": "mobile",
+      "needs": [],
+      "policy": {
+        "approvals": {
+          "files": false,
+          "findings": true,
+          "node": false
+        },
+        "blocking": true,
+        "blockingSeverities": [
+          "error"
+        ]
+      },
+      "profile": "default",
+      "result": {
+        "adapter": "junit",
+        "path": "mobile.xml"
+      },
+      "step": {
+        "run": "npm ci\nnpm ci --prefix web\nnpx playwright install --with-deps chromium webkit\nPLAYWRIGHT_JUNIT_OUTPUT_FILE=mobile.xml npm run test:mobile -- --reporter=list,junit\n"
+      },
+      "title": "Mobile Chromium and WebKit pair"
     },
     {
       "env": {},
